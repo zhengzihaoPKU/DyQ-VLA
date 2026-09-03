@@ -1,0 +1,50 @@
+{
+  "schema": "dyq-clean-controller-profile-v1",
+  "reference_plan": [4, 4],
+  "profiles": [
+    {
+      "prefix_bits": 2,
+      "flow_bits": 4,
+      "latency_ms": 30.1844036,
+      "translation_error_q90": 0.6210695842866946,
+      "rotation_error_q90": 0.4103646450764039,
+      "safe_fallback": false
+    },
+    {
+      "prefix_bits": 4,
+      "flow_bits": 4,
+      "latency_ms": 30.4331431375,
+      "translation_error_q90": 0.0516104995864768,
+      "rotation_error_q90": 0.06479577972140166,
+      "safe_fallback": false
+    },
+    {
+      "prefix_bits": 8,
+      "flow_bits": 4,
+      "latency_ms": 32.256199241666664,
+      "translation_error_q90": 0.0332018638188314,
+      "rotation_error_q90": 0.041523862517092835,
+      "safe_fallback": true
+    },
+    {
+      "prefix_bits": 16,
+      "flow_bits": 16,
+      "latency_ms": 66.40531734166667,
+      "translation_error_q90": 0.03626753072238931,
+      "rotation_error_q90": 0.03855296894104623,
+      "safe_fallback": false
+    }
+  ],
+  "constants": {
+    "translation_deficit_threshold": 0.25,
+    "angular_acceleration_threshold": 0.02,
+    "rotation_retention": 0.967,
+    "repay_rotation_debt": true,
+    "correct_transition_translation": false,
+    "selection_policy": "feasible",
+    "infeasible_selection_policy": "fallback",
+    "history_budget_compensation": true,
+    "correction_reduces_history_budget": true,
+    "repayment_fraction": 0.5
+  }
+}

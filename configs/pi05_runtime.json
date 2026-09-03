@@ -1,0 +1,19 @@
+{
+  "weight_bits": 4,
+  "activation_bits": [2, 4, 8, 16],
+  "initial_plan": [8, 4],
+  "prefix_a2_layers": "all",
+  "prefix_a4_module_scope": "gate_up",
+  "prefix_a4_layers": "all",
+  "flow_a2_layers": "none",
+  "flow_a2_iterations": "all",
+  "runtime_flow_bf16_layers": [],
+  "preserve_a16_full_prefix": false,
+  "a16_compact_language_tokens": 64,
+  "a16_parallel_prefix_down": true,
+  "flow_qk_variant": 11,
+  "parallel_bf16_flow_gate_up": true,
+  "fused_parallel_bf16_flow_gate_up_product": true,
+  "deferred_bf16_flow_mlp_residual": true,
+  "single_resident_w4_bitstream": true
+}

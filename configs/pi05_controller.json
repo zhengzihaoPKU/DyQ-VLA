@@ -1,0 +1,32 @@
+{
+  "schema": "dyq-physical-feedback-controller-v1",
+  "base_controller_profile": "pi05_plan_profiles.json",
+  "translation_feature": "mobility_ratio",
+  "rotation_feature": "tail_roughness",
+  "translation_command_threshold": 0.8958061651761728,
+  "rotation_tracking_threshold": 0.05576083475382497,
+  "maximum_consecutive_reference_replans": 1,
+  "minimum_fallback_replans_after_reference": 2,
+  "suite_overrides": {
+    "libero_10": {
+      "translation_command_threshold": 0.8958061651761728,
+      "rotation_tracking_threshold": 0.05576083475382497,
+      "budget_aggregation": "directional_max"
+    },
+    "libero_goal": {
+      "translation_command_threshold": 0.8958061651761728,
+      "rotation_tracking_threshold": 0.05576083475382497,
+      "budget_aggregation": "directional_max"
+    },
+    "libero_object": {
+      "translation_command_threshold": 0.700625248646484,
+      "rotation_tracking_threshold": 0.03417535795000287,
+      "budget_aggregation": "scalar_l2"
+    },
+    "libero_spatial": {
+      "translation_command_threshold": 0.9405488650683956,
+      "rotation_tracking_threshold": 0.07179169530519947,
+      "budget_aggregation": "scalar_l2"
+    }
+  }
+}
