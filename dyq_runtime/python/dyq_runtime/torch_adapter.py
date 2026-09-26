@@ -418,7 +418,13 @@ class PackedQuantizedRMSNorm(torch.nn.Module):
         rows = matrix.shape[0]
         if self.activation_bits == 2 and self.a2_runtime_eligible:
             if cond is not None or self.dense is not None or self.weight is None:
-                raise RuntimeError('structured A2 fast path supports non-adaptive prefix RMSNorm only')
+                normalized, gate = self._bf16_forward(input, cond)
+                padded_rows = (rows + 31) // 32 * 32
+                quantized = torch.empty(padded_rows, self.dim // 4, device=matrix.device, dtype=torch.uint8)
+                quant_scale = torch.empty(padded_rows, device=matrix.device, dtype=torch.float32)
+                sparse_metadata = torch.empty(padded_rows * (self.dim // 64), device=matrix.device, dtype=torch.int32)
+                _native().quantize_pack_sparse_int2_out(normalized.reshape(rows, self.dim).contiguous(), quantized, quant_scale, sparse_metadata)
+                return PackedActivation(quantized, quant_scale, input.shape, 2, sparse_metadata=sparse_metadata), gate
             if self.weight.dtype not in (torch.bfloat16, torch.float32):
                 raise TypeError('structured A2 prefix RMSNorm requires BF16/FP32 weight')
             if self._inverse_workspace.numel() != rows or self._inverse_workspace.device != matrix.device:
@@ -846,6 +852,9 @@ class PackedW4Linear(torch.nn.Module):
             scale = torch.empty(matrix.shape[0], device=matrix.device, dtype=torch.float32)
             _native().permute_rotate32_quantize_pow2_int4_out(matrix, self.quantvla_permutation, self.quantvla_rotation_2, values, scale)
             carrier = PackedActivation(values=values, scale=scale, logical_shape=torch.Size(input.shape), activation_bits=4)
+            if self.rotation_residual_projection.numel():
+                transformed = self._apply_quantvla_input_transform(matrix, input_is_smoothed=True, input_is_rotated1=True)
+                self._record_rotation_residual(transformed, carrier)
             return carrier
         matrix = self._apply_quantvla_input_transform(matrix, input_is_smoothed=True, input_is_rotated1=True)
         carrier = self._quantvla_power_of_two_activation(matrix, torch.Size(input.shape))
@@ -1065,17 +1074,13 @@ class PackedW4Linear(torch.nn.Module):
             return output.reshape(*input.shape[:-1], self.out_features)
         rows = matrix.shape[0]
         if self.activation_bits == 2:
-            packed_int2 = torch.empty(rows, self.logical_k // 4, device=matrix.device, dtype=torch.uint8)
-            input_scale = torch.empty(rows, device=matrix.device, dtype=torch.float32)
-            native.quantize_pack_int2_out(matrix, packed_int2, input_scale)
-            if self.defer_residual:
-                return DeferredPackedResidual(self, packed_int2, input_scale, torch.Size((*input.shape[:-1], self.out_features)))
-            output = torch.empty(rows, self.out_features, device=matrix.device, dtype=torch.bfloat16)
-            native.cutlass_w4a2_scaled_out(packed_int2, input_scale, self.packed_weight, self.weight_scale, output, self.logical_k)
+            carrier = self._quantvla_power_of_two_activation(matrix, torch.Size(input.shape))
+            return self.forward_quantized(carrier)
         elif self.activation_bits == 4:
             packed_input = torch.empty(rows, self.logical_k // 2, device=matrix.device, dtype=torch.uint8)
             input_scale = torch.empty(rows, device=matrix.device, dtype=torch.float32)
             native.quantize_signed_warp_out(matrix, packed_input, input_scale, 4, self.a4_quant_threads)
+            self._record_rotation_residual(matrix, PackedActivation(packed_input, input_scale, torch.Size(input.shape), 4))
             if self.defer_residual:
                 return DeferredPackedResidual(self, packed_input, input_scale, torch.Size((*input.shape[:-1], self.out_features)))
             output = torch.empty(rows, self.out_features, device=matrix.device, dtype=torch.bfloat16)
@@ -1087,6 +1092,7 @@ class PackedW4Linear(torch.nn.Module):
             quantized_input = torch.empty_like(matrix, dtype=torch.int8)
             input_scale = torch.empty(rows, device=matrix.device, dtype=torch.float32)
             native.quantize_signed_warp_out(matrix, quantized_input, input_scale, 8, self.a8_quant_threads)
+            self._record_rotation_residual(matrix, PackedActivation(quantized_input, input_scale, torch.Size(input.shape), 8))
             if self.defer_residual:
                 return DeferredPackedResidual(self, quantized_input, input_scale, torch.Size((*input.shape[:-1], self.out_features)))
             output = torch.empty(rows, self.out_features, device=matrix.device, dtype=torch.bfloat16)
@@ -1499,7 +1505,7 @@ class PackedW4MLP(torch.nn.Module):
                 return DeferredPackedResidual(self.down_proj, low, scale, torch.Size((*input.shape[:-1], self.down_proj.out_features)), high)
             product = torch.empty(matrix.shape[0], self.down_proj.in_features, device=matrix.device, dtype=torch.bfloat16)
             if self.quantvla_fused_flow_product_r1 and self.down_proj.stage == 'flow' and self.down_proj.quantvla_power_of_two_scales and (self.down_proj.quantvla_block_size == 32) and (self.down_proj.quantvla_transform_kind in {'smooth_rotation1', 'smooth_rotation1_permutation', 'smooth_full'}) and (self.gate_up.channel_layout == 'gate_up_interleaved_v1'):
-                if self.quantvla_cooperative_flow_mlp_boundary and self.quantvla_fused_flow_r1_permute and self.quantvla_deferred_flow_down and (self.down_proj.activation_bits == 4) and (self.down_proj.quantvla_transform_kind == 'smooth_full') and (matrix.shape == (10, 8192)) and (self.down_proj.logical_k == 4096):
+                if self.quantvla_cooperative_flow_mlp_boundary and not self.down_proj.rotation_residual_projection.numel() and self.quantvla_fused_flow_r1_permute and self.quantvla_deferred_flow_down and (self.down_proj.activation_bits == 4) and (self.down_proj.quantvla_transform_kind == 'smooth_full') and (matrix.shape == (10, 8192)) and (self.down_proj.logical_k == 4096):
                     packed = torch.empty(10, 2048, device=matrix.device, dtype=torch.uint8)
                     scale = torch.empty(10, device=matrix.device, dtype=torch.float32)
                     _native().gate_up_product_smooth_r1_permute_r2_quantize_pow2_int4_out(matrix, self.down_proj.quantvla_smooth, self.down_proj.quantvla_rotation_1, self.down_proj.quantvla_inverse_permutation, self.down_proj.quantvla_rotation_2, product, packed, scale)
@@ -1531,7 +1537,7 @@ class PackedW4MLP(torch.nn.Module):
                 _native().gate_up_product_bf16_out(matrix, product, self.gate_up.channel_layout == 'gate_up_interleaved_v1')
                 output = self.down_proj(product)
             return output.reshape(*input.shape[:-1], self.down_proj.out_features)
-        if self.flow_cooperative_mlp and self.down_proj.activation_bits == 4 and (self.down_proj.stage == 'flow') and self.down_proj.defer_residual and isinstance(input, PackedActivation) and (input.activation_bits == 4) and (input.values.shape == (10, 512)) and (self.gate_up.channel_layout == 'gate_up_interleaved_v1'):
+        if self.flow_cooperative_mlp and not self.down_proj.rotation_residual_projection.numel() and self.down_proj.activation_bits == 4 and (self.down_proj.stage == 'flow') and self.down_proj.defer_residual and isinstance(input, PackedActivation) and (input.activation_bits == 4) and (input.values.shape == (10, 512)) and (self.gate_up.channel_layout == 'gate_up_interleaved_v1'):
             return DeferredCooperativeW4A4MLP(self, input)
         native = _native()
         compact_dual_a8_prefix = self.a8_compact_dual_gate_up and self.a8_down_dual_plane and (self.down_proj.activation_bits == 8) and (self.down_proj.stage == 'prefix') and self.down_proj.defer_residual and (self.gate_up.channel_layout == 'gate_up_interleaved_v1') and isinstance(input, PackedActivation) and (input.activation_bits == 8) and (input.secondary_values is not None) and (input.values.shape == (544, 1024)) and (self.down_proj.in_features == 16384)
@@ -1562,16 +1568,10 @@ class PackedW4MLP(torch.nn.Module):
             self._prefix_down_weight_prefetch.launch_after_gate_up()
         rows = matrix.shape[0]
         intermediate = self.down_proj.in_features
-        if self.down_proj.activation_bits == 2:
+        if self.down_proj.activation_bits == 2 or self.down_proj.rotation_residual_projection.numel():
             product = torch.empty(rows, intermediate, device=matrix.device, dtype=torch.bfloat16)
             native.gate_up_product_bf16_out(matrix, product, self.gate_up.channel_layout == 'gate_up_interleaved_v1')
-            packed_int2 = torch.empty(rows, intermediate // 4, device=matrix.device, dtype=torch.uint8)
-            scale = torch.empty(rows, device=matrix.device, dtype=torch.float32)
-            native.quantize_pack_int2_out(product, packed_int2, scale)
-            if self.down_proj.defer_residual:
-                return DeferredPackedResidual(self.down_proj, packed_int2, scale, torch.Size((*input.shape[:-1], self.down_proj.out_features)))
-            output = torch.empty(rows, self.down_proj.out_features, device=matrix.device, dtype=torch.bfloat16)
-            native.cutlass_w4a2_scaled_out(packed_int2, scale, self.down_proj.packed_weight, self.down_proj.weight_scale, output, intermediate)
+            return self.down_proj(product.reshape(*input.shape[:-1], intermediate))
         elif self.down_proj.activation_bits == 4:
             quantized = torch.empty(rows, intermediate // 2, device=matrix.device, dtype=torch.uint8)
             scale = torch.empty(rows, device=matrix.device, dtype=torch.float32)
@@ -1711,7 +1711,7 @@ def parse_flow_a2_layers(value: str) -> tuple[int, ...] | None:
     return result
 
 def _a2_runtime_eligible(stage: str, kind: str, member_name: str, enabled_prefix_layers: set[int] | None, enabled_flow_layers: set[int] | None) -> bool:
-    if kind != 'gate_up_proj' or stage not in {'prefix', 'flow'}:
+    if stage not in {'prefix', 'flow'}:
         return False
     enabled_layers = enabled_prefix_layers if stage == 'prefix' else enabled_flow_layers
     if enabled_layers is None:
@@ -2506,7 +2506,7 @@ def set_quantvla_fused_prefix_r2_quant(model: torch.nn.Module, enabled: bool) ->
     changed = 0
     for module in model.modules():
         if isinstance(module, (PackedW4Linear, PackedQuantizedRMSNorm)):
-            supported = bool(module.stage == 'prefix' and module.activation_bits == 8 and (module.quantvla_transform_kind == 'smooth_full') and (module.quantvla_block_size == 32) and (module.logical_k <= 2048 or (module.logical_k == 16384 and module.out_features == 2048 and module.defer_residual) if isinstance(module, PackedW4Linear) else module.dim <= 2048))
+            supported = bool(module.stage == 'prefix' and (module.quantvla_transform_kind == 'smooth_full') and (module.quantvla_block_size == 32) and (module.logical_k <= 2048 or (module.logical_k == 16384 and module.out_features == 2048 and module.defer_residual) if isinstance(module, PackedW4Linear) else module.dim <= 2048))
             module.quantvla_fused_prefix_r2_quant = bool(enabled and supported)
             changed += int(supported)
     if enabled and changed == 0:

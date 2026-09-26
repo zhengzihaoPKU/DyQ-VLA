@@ -2,15 +2,11 @@ import argparse
 import json
 import os
 from pathlib import Path
-from serve_dyq_vla import environment
+from serve_dyq_vla import environment, configured_command
 ROOT = Path(__file__).resolve().parents[1]
 
 def server_command(port=8127, host='127.0.0.1'):
-    spec = json.loads((ROOT / 'dyq_method/configs/bf16_reference_runtime.json').read_text())
-    command = spec['command']
-    command[command.index('--port') + 1] = str(port)
-    command[command.index('--host') + 1] = host
-    return command
+    return configured_command('bf16_reference_runtime.json', port, host)
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', default='127.0.0.1')

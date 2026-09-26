@@ -275,7 +275,7 @@ def _project_flow_q_and_kv(module: nn.Module, hidden_states: torch.Tensor, fused
     return (query_states, projected_kv)
 
 def _flow_q_projection(module: nn.Module, hidden_states: torch.Tensor) -> torch.Tensor:
-    if _cutlass_flow_q_variant < 0 or hidden_states.shape[-2:] != (10, 1024) or module.q_proj.in_features != 1024 or (module.q_proj.out_features != 2048) or (module.q_proj.bias is not None):
+    if not isinstance(module.q_proj, nn.Linear) or _cutlass_flow_q_variant < 0 or hidden_states.shape[-2:] != (10, 1024) or module.q_proj.in_features != 1024 or (module.q_proj.out_features != 2048) or (module.q_proj.bias is not None):
         return module.q_proj(hidden_states)
     from . import _C
     matrix = hidden_states.reshape(10, 1024).contiguous()
@@ -290,7 +290,7 @@ def _flow_q_projection(module: nn.Module, hidden_states: torch.Tensor) -> torch.
     return output.reshape(*hidden_states.shape[:-1], 2048)
 
 def _flow_o_projection(module: nn.Module, attention_output: torch.Tensor) -> torch.Tensor | _DeferredFlowOResidual:
-    if _cutlass_flow_o_variant < 0 or attention_output.shape[-2:] != (10, 2048) or module.o_proj.in_features != 2048 or (module.o_proj.out_features != 1024) or (module.o_proj.bias is not None):
+    if not isinstance(module.o_proj, nn.Linear) or _cutlass_flow_o_variant < 0 or attention_output.shape[-2:] != (10, 2048) or module.o_proj.in_features != 2048 or (module.o_proj.out_features != 1024) or (module.o_proj.bias is not None):
         return module.o_proj(attention_output)
     from . import _C
     matrix = attention_output.reshape(10, 2048).contiguous()

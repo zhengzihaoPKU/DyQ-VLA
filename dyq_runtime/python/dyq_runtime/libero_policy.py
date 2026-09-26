@@ -1,6 +1,7 @@
 from __future__ import annotations
 from dataclasses import asdict, dataclass
 import time
+import json
 from typing import Any
 import jax
 import numpy as np
@@ -308,19 +309,20 @@ class DynamicLiberoPolicy:
         if rotation_projection_bank_path is not None:
             if self.weight_bits != 4:
                 raise ValueError('rotation residual projection requires W4')
-            bank_file = np.load(rotation_projection_bank_path)
-            if 'mlp' not in bank_file.files:
-                raise ValueError('rotation projection bank has no MLP site')
-            bank = np.asarray(bank_file['mlp'], dtype=np.float32)
-            if bank.ndim != 4 or bank.shape[1] != 10 or bank.shape[2] not in (3, 6):
-                raise ValueError(f'unexpected action projection bank shape: {bank.shape}')
-            averaged = torch.from_numpy(bank.mean(axis=0)).cuda()
+            with np.load(rotation_projection_bank_path, allow_pickle=False) as bank_file:
+                metadata = json.loads(str(bank_file['metadata'].item()))
+                bank = np.asarray(bank_file['B_R'], dtype=np.float32)
+            if metadata.get('schema') != 'dyq-vla-rotation-projection-v3' or metadata.get('units') != 'normalized_rotation_command':
+                raise ValueError('rotation projection requires calibrated v3 command-coordinate Jacobians')
+            if bank.ndim != 2 or bank.shape[0] != 3 or not np.isfinite(bank).all():
+                raise ValueError(f'unexpected action projection shape: {bank.shape}')
+            averaged = torch.from_numpy(bank).cuda().unsqueeze(0).expand(10, -1, -1)
             mlp = self.model.get_submodule('paligemma_with_expert.gemma_expert.model.layers.17.mlp')
             if not isinstance(mlp, PackedW4MLP):
                 raise TypeError('final Flow MLP is not on the packed W4 path')
             mlp.down_proj.set_rotation_residual_projection(averaged)
             self.rotation_projection_module = mlp.down_proj
-            self._residual_host_cache = torch.empty((5, bank.shape[2]), dtype=torch.float32, pin_memory=True)
+            self._residual_host_cache = torch.empty((5, 3), dtype=torch.float32, pin_memory=True)
         if self.quantvla_transforms:
             set_quantvla_fake_qdq_compatible(self.model, False)
             if self.quantvla_power_of_two:

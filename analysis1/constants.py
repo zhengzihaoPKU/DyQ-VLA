@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 from typing import Dict, List
 import numpy as np
-DYQ_ROOT = Path('/home/dataset-assist-0/DyQ')
+DYQ_ROOT = Path(__file__).resolve().parents[1]
 OPENPI_ROOT = DYQ_ROOT / 'upstream' / 'openpi'
 RUN_ROOT = DYQ_ROOT / 'runs' / 'analysis1'
 MODEL_ROOT = DYQ_ROOT / 'models' / 'openpi'

@@ -7,15 +7,15 @@
   "expected_prefix_rows": 968,
   "common_optimizations": "preserved from original BF16 runtime configuration",
   "command": [
-    "/home/dataset-assist-0/DyQ/envs/openpi-server/bin/python",
+    "{assets_root}/envs/openpi-server/bin/python",
     "-u",
-    "/home/dataset-assist-0/DyQ/runtime/serve_libero_runtime.py",
+    "{code_root}/runtime/serve_libero_runtime.py",
     "--checkpoint",
-    "/home/dataset-assist-0/DyQ/models/openpi/pi05_libero_pytorch",
+    "{assets_root}/models/openpi/pi05_libero_pytorch",
     "--weight-bits",
     "16",
     "--capture-reference",
-    "/home/dataset-assist-0/DyQ/runs/analysis1/data/references/torch_fp_smoke/libero_spatial/task_00/init_00_policyseed_0.h5",
+    "{assets_root}/runs/analysis1/data/references/torch_fp_smoke/libero_spatial/task_00/init_00_policyseed_0.h5",
     "--host",
     "127.0.0.1",
     "--port",
@@ -53,8 +53,6 @@
     "--fused-final-flow-norm",
     "--fused-action-projection-euler",
     "--cached-flow-rotary-embeddings",
-    "--preserve-a16-full-prefix",
-    "--precision-plans",
-    "P16F16"
+    "--preserve-a16-full-prefix"
   ]
 }

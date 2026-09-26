@@ -22,27 +22,9 @@ def main():
         if destination.exists() and destination.resolve() != source.resolve():
             raise FileExistsError(destination)
     updates = {}
-    for filename in ('dyq_vla_runtime.json', 'bf16_reference_runtime.json'):
-        path = ROOT / 'dyq_method/configs' / filename
-        spec = json.loads(path.read_text())
-        spec['command'] = [str(assets) + arg[len(OLD):] if arg.startswith(OLD + '/') else arg for arg in spec['command']]
-        spec['command'][1] = str(ROOT / 'runtime/serve_libero_runtime.py')
-        if 'controller_profile' in spec:
-            spec['controller_profile'] = str(ROOT / 'dyq_method/configs/dyq_vla_profile.json')
-        updates[path] = json.dumps(spec, indent=2) + '\n'
     for relative in ('runtime/common.env', 'runtime/setup_envs.sh', 'runtime/download_pi05_libero.sh', 'config/libero/config.yaml', 'analysis1/constants.py'):
         path = ROOT / relative
         updates[path] = path.read_text().replace(OLD, str(ROOT))
-    path = ROOT / 'dyq_method/calibrate.py'
-    tree = ast.parse(path.read_text())
-    replacements = {
-        'INPUTS': assets.parent / 'experiment/work/dyq_same_input_bf16_reference_20260910_v2',
-        'REFERENCE': assets.parent / 'DyQ_VLA_baseline_audit_20260926/full_m968_actions.npz',
-    }
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in replacements:
-            node.value = ast.Call(func=ast.Name(id='Path', ctx=ast.Load()), args=[ast.Constant(str(replacements[node.targets[0].id]))], keywords=[])
-    updates[path] = ast.unparse(ast.fix_missing_locations(tree)) + '\n'
     if not args.dry_run:
         for source, destination in links:
             if not destination.exists():
