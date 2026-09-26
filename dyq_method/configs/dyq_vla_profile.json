@@ -1,0 +1,92 @@
+{
+  "schema": "dyq-vla-calibration-v2",
+  "method": "DyQ-VLA",
+  "dynamic_quantization_strategy": {
+    "name": "Dynamic Quantization Strategy for Translation Error Control",
+    "selection": "dynamic_activation_precision",
+    "reference_b": 4,
+    "fallback_b": 4,
+    "tau_d": {
+      "T": 0.4122892774767944,
+      "R": 0.3589025596558859
+    },
+    "candidate_configurations": [
+      {
+        "b": 2,
+        "E_d": {
+          "T": 0.6121403927232106,
+          "R": 0.3983585599554682
+        },
+        "L_ms": 32.8760939
+      },
+      {
+        "b": 4,
+        "E_d": {
+          "T": 0.4122892774767944,
+          "R": 0.3589025596558859
+        },
+        "L_ms": 32.559216875
+      },
+      {
+        "b": 8,
+        "E_d": {
+          "T": 0.02590148058627219,
+          "R": 0.03443114210813854
+        },
+        "L_ms": 35.81982791249998
+      },
+      {
+        "b": 16,
+        "E_d": {
+          "T": 0.01926011396309584,
+          "R": 0.026287643690404847
+        },
+        "L_ms": 65.8509932125
+      }
+    ],
+    "response_sensitivity": {
+      "translation_deficit_threshold": 1.1974015380612184,
+      "rotation_change_threshold": 0.010257462374430846
+    }
+  },
+  "residual_compensation_strategy": {
+    "name": "Residual Compensation Strategy for Rotation Error Control",
+    "h": 5,
+    "eta": 0.5,
+    "rho": 0.967,
+    "C_R": [
+      [
+        4.221855906901227,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        4.221855906901227,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        4.221855906901227
+      ]
+    ],
+    "action_scales_R": [
+      0.12801498174667358,
+      0.17523209750652313,
+      0.25302377343177795
+    ]
+  },
+  "runtime_optimization": {
+    "name": "Runtime Optimization for DyQ-VLA Framework",
+    "weight_bits": 4,
+    "candidate_activation_bits": [
+      2,
+      4,
+      8,
+      16
+    ],
+    "runtime_extra_forward": false,
+    "selection_before_each_inference": true
+  }
+}

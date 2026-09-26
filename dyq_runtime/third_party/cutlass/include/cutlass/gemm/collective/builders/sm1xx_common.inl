@@ -1,0 +1,762 @@
+ 
+
+#pragma once
+
+#include "cutlass/gemm/gemm.h"
+#include "cutlass/gemm/kernel/sm100_tile_scheduler.hpp"
+#include "cutlass/gemm/dispatch_policy.hpp"  
+#include "cutlass/gemm/collective/builders/sm90_common.inl"  
+#include "cutlass/numeric_types.h"  
+#include "cutlass/detail/dependent_false.hpp"  
+#include "cutlass/pipeline/pipeline.hpp"
+#include "cutlass/detail/layout.hpp"  
+#include "cutlass/layout/matrix.h"  
+#include "cutlass/fast_math.h"  
+#include "cutlass/arch/arch.h"
+
+#include "cute/atom/mma_traits_sm100.hpp"  
+#include "cute/atom/copy_traits_sm100_tma.hpp"  
+#include "cute/arch/tmem_allocator_sm100.hpp"
+#include "cute/arch/mma_sm100_desc.hpp"  
+#include "cute/arch/mma_sm100_umma.hpp"  
+#include "cute/numeric/integral_constant.hpp"  
+#include "cute/util/type_traits.hpp"  
+
+ 
+
+namespace cutlass::gemm::collective {
+
+ 
+struct KernelScheduleAuto;
+
+ 
+
+namespace detail {
+
+ 
+template <class Element, bool IsF8F6F4 = true>
+constexpr auto
+sm1xx_kernel_input_element_to_mma_input_element() {
+  if constexpr (cute::is_same_v<Element, float>) {
+    return cutlass::tfloat32_t{};
+  }
+  else if constexpr (cute::is_same_v<Element, cutlass::float_e2m1_t> && IsF8F6F4) {
+    return cutlass::detail::float_e2m1_unpacksmem_t{};
+  }
+  else if constexpr (cute::is_same_v<Element, cutlass::float_e3m2_t> && IsF8F6F4) {
+    return cutlass::detail::float_e3m2_unpacksmem_t{};
+  }
+  else if constexpr (cute::is_same_v<Element, cutlass::float_e2m3_t> && IsF8F6F4) {
+    return cutlass::detail::float_e2m3_unpacksmem_t{};
+  }
+  else if constexpr (cute::is_same_v<Element, cutlass::type_erased_dynamic_float4_t> && IsF8F6F4) {
+    return cutlass::detail::type_erased_dynamic_float4_unpacksmem_t{};
+  }
+  else if constexpr (cute::is_same_v<Element, cutlass::type_erased_dynamic_float6_t> && IsF8F6F4) {
+    return cutlass::detail::type_erased_dynamic_float6_unpacksmem_t{};
+  }
+  else {
+    return Element{};
+  }
+}
+
+ 
+template <class Layout>
+constexpr cute::UMMA::Major
+tag_to_umma_major_A() {
+  using LayoutA = cute::remove_pointer_t<Layout>;
+  if constexpr (cute::is_same_v<LayoutA, cutlass::layout::RowMajor>) {
+    return cute::UMMA::Major::K;
+  }
+  else if constexpr (cute::is_same_v<LayoutA, cutlass::layout::ColumnMajor>) {
+    return cute::UMMA::Major::MN;
+  }
+  else if constexpr (cutlass::detail::is_major<0, LayoutA>()) {
+    return cute::UMMA::Major::MN;
+  }
+  else if constexpr (cutlass::detail::is_major<1, LayoutA>()) {
+    return cute::UMMA::Major::K;
+  }
+  else {
+    static_assert(sizeof(LayoutA) == 0, "Invalid layout.");
+  }
+}
+
+ 
+template <class Layout>
+constexpr cute::UMMA::Major
+tag_to_umma_major_B() {
+  using LayoutB = cute::remove_pointer_t<Layout>;
+  if constexpr (cute::is_same_v<LayoutB, cutlass::layout::RowMajor>) {
+    return cute::UMMA::Major::MN;
+  }
+  else if constexpr (cute::is_same_v<LayoutB, cutlass::layout::ColumnMajor>) {
+    return cute::UMMA::Major::K;
+  }
+  else if constexpr (cutlass::detail::is_major<0, LayoutB>()) {
+    return cute::UMMA::Major::MN;
+  }
+  else if constexpr (cutlass::detail::is_major<1, LayoutB>()) {
+    return cute::UMMA::Major::K;
+  }
+  else {
+    static_assert(sizeof(LayoutB) == 0, "Invalid layout.");
+  }
+}
+
+template<class BuilderScheduleTag>
+constexpr uint32_t find_vector_size() {
+  if constexpr (cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized1SmNvf4Sm100> ||
+                cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized2SmNvf4Sm100> ||
+                cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized1SmNvf4Sm100> ||
+                cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized2SmNvf4Sm100> ||
+                cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecializedNvf4Sm120> ||
+                cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecializedPingpongNvf4Sm120>
+              ) {
+    return 16;
+  }
+  else if constexpr (cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized1SmNvf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized2SmNvf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized1SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized2SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized1SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized2SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized1SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized2SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized1SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized2SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecializedNvf4Sm120>) {           
+    return 32;
+  }
+  else if constexpr (cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized1SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized2SmMxf8f6f4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized1SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized2SmMxf4Sm100> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecializedMxf8f6f4Sm120> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecializedMxf8f6f4Acc2x4Sm120> ||
+                     cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecializedMxf4Sm120>) {
+    return 64;
+  }
+  else {
+    return 32;
+  }
+}
+
+ 
+template<
+  class ElementAMma,
+  class ElementBMma,
+  class TileShape_MNK,
+  class ClusterShape_MNK,
+  class LayoutA,
+  class LayoutB,
+  bool IsSparse,
+  bool Is2sm = false
+>
+constexpr bool sm1xx_gemm_check_for_f8f6f4_mix8bit_requirement(){
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+
+  [[maybe_unused]] constexpr int TileShape_M = Is2sm ? size<0>(TileShape_MNK{}) / 2 : size<0>(TileShape_MNK{});
+  [[maybe_unused]] constexpr int TileShape_N = size<1>(TileShape_MNK{});
+  [[maybe_unused]] constexpr int TileShape_K = size<2>(TileShape_MNK{});
+
+  constexpr bool is_b_unpack_f4_f6 = cute::is_same_v<ElementBMma, cutlass::detail::float_e2m1_unpacksmem_t> ||
+                                     cute::is_same_v<ElementBMma, cutlass::detail::float_e3m2_unpacksmem_t> ||
+                                     cute::is_same_v<ElementBMma, cutlass::detail::float_e2m3_unpacksmem_t> ||
+                                     cute::is_same_v<ElementBMma, cutlass::detail::type_erased_dynamic_float4_unpacksmem_t> ||
+                                     cute::is_same_v<ElementBMma, cutlass::detail::type_erased_dynamic_float6_unpacksmem_t>;
+   
+  constexpr bool is_a_unpack_f4_f6 = cute::is_same_v<ElementAMma, cutlass::detail::float_e2m1_unpacksmem_t> ||
+                                     cute::is_same_v<ElementAMma, cutlass::detail::float_e3m2_unpacksmem_t> ||
+                                     cute::is_same_v<ElementAMma, cutlass::detail::float_e2m3_unpacksmem_t> ||
+                                     cute::is_same_v<ElementAMma, cutlass::detail::type_erased_dynamic_float4_unpacksmem_t> ||
+                                     cute::is_same_v<ElementAMma, cutlass::detail::type_erased_dynamic_float6_unpacksmem_t>;
+
+  [[maybe_unused]] constexpr bool is_b_n_major = cute::is_same_v<LayoutB, cutlass::layout::RowMajor>;
+  [[maybe_unused]] constexpr bool is_b_k_major = not is_b_n_major;
+  [[maybe_unused]] constexpr bool is_a_m_major = cute::is_same_v<LayoutA, cutlass::layout::ColumnMajor>;
+  [[maybe_unused]] constexpr bool is_a_k_major = not is_a_m_major;
+
+   
+  if constexpr (Is2sm) {
+    if constexpr (IsSparse) {
+      constexpr bool valid_a = !is_a_unpack_f4_f6 || (is_a_k_major ?
+                                                    TileShape_K % 256 == 0:
+                                                    TileShape_M % 128 == 0);
+
+      constexpr bool valid_b = !is_b_unpack_f4_f6 || (is_b_n_major ?
+                                                    TileShape_N % 256 == 0: 
+                                                    TileShape_K % 128 == 0);
+      return valid_a && valid_b;
+    }
+    else {
+      constexpr bool valid_a = !is_a_unpack_f4_f6 || (is_a_k_major ?
+                                                    TileShape_K % 128 == 0 :
+                                                    TileShape_M % 128 == 0);
+
+      constexpr bool valid_b = !is_b_unpack_f4_f6 || (is_b_n_major ?
+                                                    TileShape_N % 256 == 0: 
+                                                    TileShape_K % 128 == 0);
+      return valid_a && valid_b;
+    }
+  }
+   
+  else {
+    if constexpr (IsSparse) {
+      constexpr bool valid_a = !is_a_unpack_f4_f6 || (is_a_k_major ?
+                                                    TileShape_K % 256 == 0:
+                                                    TileShape_M % 128 == 0);
+
+      constexpr bool valid_b = !is_b_unpack_f4_f6 || (is_b_n_major ? 
+                                                    TileShape_N % 128 == 0 : 
+                                                    TileShape_K % 128 == 0);
+      return valid_a && valid_b;
+    }
+    else {
+      constexpr bool valid_a = !is_a_unpack_f4_f6 || (is_a_k_major ?
+                                                    TileShape_K % 128 == 0 :
+                                                    TileShape_M % 128 == 0);
+
+      constexpr bool valid_b = !is_b_unpack_f4_f6 || (is_b_n_major ? 
+                                                    TileShape_N % 128 == 0 : 
+                                                    TileShape_K % 128 == 0);
+      return valid_a && valid_b;
+    }
+  }
+}
+
+template <class ElementA, int AlignmentA, class ElementB, int AlignmentB, class BuilderScheduleTag>
+constexpr bool
+sm1xx_gemm_is_aligned() {
+   
+  constexpr bool is_f8f6f4_subbytes = cute::sizeof_bits_v<ElementA> < 8 || cute::sizeof_bits_v<ElementB> < 8;
+
+  return ((cute::sizeof_bits_v<ElementA> * AlignmentA) % cutlass::detail::get_input_alignment_bits<ElementA, is_f8f6f4_subbytes>() == 0) &&
+         ((cute::sizeof_bits_v<ElementB> * AlignmentB) % cutlass::detail::get_input_alignment_bits<ElementB, is_f8f6f4_subbytes>() == 0);
+}
+
+template <class ElementA, int AlignmentA, class ElementB, int AlignmentB, class BuilderScheduleTag>
+constexpr bool
+sm1xx_blockscaled_gemm_is_aligned() {
+   
+  constexpr bool is_mxf8f6f4_subbytes = (cute::sizeof_bits_v<ElementA> < 8 || cute::sizeof_bits_v<ElementB> < 8) &&
+                                    (cute::is_base_of_v<KernelScheduleMxf8f6f4Sm100, BuilderScheduleTag> ||
+                                     cute::is_base_of_v<KernelScheduleMxf8f6f4Sm120, BuilderScheduleTag> );
+
+  return ((cute::sizeof_bits_v<ElementA> * AlignmentA) % cutlass::detail::get_input_alignment_bits<ElementA, is_mxf8f6f4_subbytes>() == 0) &&
+         ((cute::sizeof_bits_v<ElementB> * AlignmentB) % cutlass::detail::get_input_alignment_bits<ElementB, is_mxf8f6f4_subbytes>() == 0);
+}
+
+template <class ElementA, int AlignmentA, class GmemLayoutATag, class ElementB, int AlignmentB, class BuilderScheduleTag>
+constexpr bool
+sm1xx_sparse_gemm_is_aligned() {
+   
+  constexpr bool is_f8f6f4_subbytes = cute::sizeof_bits_v<ElementA> < 8 || cute::sizeof_bits_v<ElementB> < 8;
+  constexpr int a_k_major_compress_factor = cutlass::gemm::detail::is_k_major_A<GmemLayoutATag>() ? 2 : 1;
+
+  return ((cute::sizeof_bits_v<ElementA> * AlignmentA / a_k_major_compress_factor) % 
+          cutlass::detail::get_input_alignment_bits<ElementA, is_f8f6f4_subbytes>() == 0) &&
+         ((cute::sizeof_bits_v<ElementB> * AlignmentB) % cutlass::detail::get_input_alignment_bits<ElementB, is_f8f6f4_subbytes>() == 0);
+}
+
+template <class ElementA, int AlignmentA, class GmemLayoutATag, class ElementB, int AlignmentB, class BuilderScheduleTag>
+constexpr bool
+sm1xx_blockscaled_sparse_gemm_is_aligned() {
+   
+  constexpr bool is_mxf8f6f4_subbytes = (cute::sizeof_bits_v<ElementA> < 8 || cute::sizeof_bits_v<ElementB> < 8) &&
+                                    (cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm100, BuilderScheduleTag> ||
+                                     cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm120, BuilderScheduleTag>);
+  constexpr int a_k_major_compress_factor = cutlass::gemm::detail::is_k_major_A<GmemLayoutATag>() ? 2 : 1;
+
+  return ((cute::sizeof_bits_v<ElementA> * AlignmentA / a_k_major_compress_factor) % 
+          cutlass::detail::get_input_alignment_bits<ElementA, is_mxf8f6f4_subbytes>() == 0) &&
+         ((cute::sizeof_bits_v<ElementB> * AlignmentB) % cutlass::detail::get_input_alignment_bits<ElementB, is_mxf8f6f4_subbytes>() == 0);
+}
+
+template<class CollectiveEpilogue>
+constexpr int
+compute_carveout_from_epi() {
+  constexpr int tensor_alignment = cutlass::const_max(128, cute::alignment_of_v<typename CollectiveEpilogue::TensorStorage>);
+  constexpr int pipeline_alignment = 16;
+
+  return cutlass::round_up(sizeof(typename CollectiveEpilogue::TensorStorage), tensor_alignment) +
+         cutlass::round_up(sizeof(typename CollectiveEpilogue::PipelineStorage), pipeline_alignment);
+}
+
+namespace blockscaled {
+
+enum class BlockScaledInstr {
+  MXF4_NVF4,
+  MXF4F6F8
+};
+
+template <class BuilderScheduleTag, class T>
+struct blockscaled_type {};
+
+template <class BuilderScheduleTag, class T, class SF>
+struct blockscaled_type<BuilderScheduleTag, cute::tuple<T,SF>> {
+  using sf_type = SF;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize = detail::find_vector_size<BuilderScheduleTag>();
+};
+
+template <class BuilderScheduleTag, class T, class SF, int SfVectorSize_>
+struct blockscaled_type<BuilderScheduleTag, cute::tuple<T,SF, cute::Int<SfVectorSize_>>> {
+  using sf_type = SF;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize = SfVectorSize_;
+};
+
+template <class BuilderScheduleTag, class T>
+struct blockscaled_type<BuilderScheduleTag, cutlass::mx_float6_t<T>> {
+  using sf_type = cutlass::float_ue8m0_t;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize =
+    (cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag> ||
+     cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>) ? 64 : 32;
+};
+
+template <class BuilderScheduleTag, class T>
+struct blockscaled_type<BuilderScheduleTag, cutlass::mx_float4_t<T>> {
+  using sf_type = cutlass::float_ue8m0_t;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize =
+    (cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag> ||
+     cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>) ? 64 : 32;
+};
+
+template <class BuilderScheduleTag, class T>
+struct blockscaled_type<BuilderScheduleTag, nv_float4_t<T>> {
+  using sf_type = cutlass::float_ue4m3_t;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize =
+    (cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag> ||
+     cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>) ? 32 : 16;
+};
+template <class BuilderScheduleTag, class T>
+struct blockscaled_type<BuilderScheduleTag, cutlass::mx_float8_t<T>> {
+  using sf_type = cutlass::float_ue8m0_t;
+  using data_type = T;
+  static constexpr uint32_t SfVectorSize =
+    (cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag> ||
+     cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>) ? 64 : 32;
+};
+
+template <
+  class BuilderScheduleTag,
+  class ElementPairA, class ElementPairB,
+  UMMA::Major UmmaMajorA, UMMA::Major UmmaMajorB
+>
+CUTLASS_HOST_DEVICE
+static constexpr bool
+check_input_datatypes() {
+  using ElementSFA = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::sf_type;
+  using ElementSFB = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::sf_type;
+  using ElementA = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::data_type;
+  using ElementB = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::data_type;
+  constexpr uint32_t SfVectorSizeA = detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::SfVectorSize;
+  constexpr uint32_t SfVectorSizeB = detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::SfVectorSize;
+
+  auto is_auto_instr_selection_policy = [&]() {
+    return ((cute::is_same_v<BuilderScheduleTag, KernelScheduleAuto>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelScheduleBlockScaledGemmSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized1SmBlockScaledSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecialized2SmBlockScaledSm100>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelSchedulePtrArrayBlockScaledGemmSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized1SmBlockScaledSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecialized2SmBlockScaledSm100>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelScheduleBlockScaledSparseGemmSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized1SmBlockScaledSm100>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelSparseTmaWarpSpecialized2SmBlockScaledSm100>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelScheduleBlockScaledGemmSm120>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecializedPingpong>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelTmaWarpSpecializedCooperative>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecializedPingpong>)
+            || (cute::is_same_v<BuilderScheduleTag, KernelPtrArrayTmaWarpSpecializedCooperative>)
+             
+            || (cute::is_same_v<BuilderScheduleTag, KernelScheduleBlockScaledSparseGemmSm120>)
+            );
+  };
+
+  static_assert(cute::is_same_v<ElementSFA, ElementSFB>, "Scale factor types for A and B should be the same.");
+  static_assert((SfVectorSizeA == SfVectorSizeB), "Scale factor vector size for A and B should be the same.");
+  if constexpr ((SfVectorSizeA == 0) || (SfVectorSizeB == 0)) {
+     static_assert(!is_auto_instr_selection_policy(), "Auto instr selection isn't valid if scale factor vector size can't be determined from the types");
+  }
+
+  static_assert(cute::is_same_v<ElementSFA, cutlass::float_ue8m0_t> 
+                || cute::is_same_v<ElementSFA, cutlass::float_ue4m3_t>, "Incorrect scale factor type");
+
+    if constexpr (((sizeof_bits_v<ElementA> == 4 || sizeof_bits_v<ElementA> == 6 || sizeof_bits_v<ElementA> == 8) &&
+                   (sizeof_bits_v<ElementB> == 4 || sizeof_bits_v<ElementB> == 6 || sizeof_bits_v<ElementB> == 8)    ) &&   
+                  (!(sizeof_bits_v<ElementA> == 4 && sizeof_bits_v<ElementB> == 4)                                   )      
+                 ) {
+       
+       
+       
+       
+      static_assert(cute::is_same_v<ElementSFA, cutlass::float_ue8m0_t>, "MX_F4F6F8 only supports ue8m0 SF type");
+       
+      static_assert(
+        (  
+          (
+           cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float8_t> ||
+           cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float6_t> ||
+           cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float4_t>
+          ) &&
+          (
+           cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float8_t> ||
+           cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float6_t> ||
+           cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float4_t>
+          )
+        ) ||
+        (  
+          (
+           cute::is_same_v<ElementA, cutlass::float_e2m1_t> ||
+           cute::is_same_v<ElementA, cutlass::float_e2m3_t> ||
+           cute::is_same_v<ElementA, cutlass::float_e3m2_t> ||
+           cute::is_same_v<ElementA, cutlass::float_e4m3_t> ||
+           cute::is_same_v<ElementA, cutlass::float_e5m2_t> 
+          ) &&
+          (
+           cute::is_same_v<ElementB, cutlass::float_e2m1_t> ||
+           cute::is_same_v<ElementB, cutlass::float_e2m3_t> ||
+           cute::is_same_v<ElementB, cutlass::float_e3m2_t> ||
+           cute::is_same_v<ElementB, cutlass::float_e4m3_t> ||
+           cute::is_same_v<ElementB, cutlass::float_e5m2_t> 
+          )
+        ), "Incorrect types for A and B for MX_F4F6F8"
+      );
+       
+       
+       
+      static_assert(
+        ((SfVectorSizeA == 32 && cute::is_same_v<KernelScheduleAuto, BuilderScheduleTag>)
+      || (SfVectorSizeA == 32 && cute::is_same_v<KernelTmaWarpSpecializedPingpong, BuilderScheduleTag>)
+      || (SfVectorSizeA == 32 && cute::is_same_v<KernelTmaWarpSpecializedCooperative, BuilderScheduleTag>)
+      || (SfVectorSizeA == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSizeA == 32 && cute::is_base_of_v<KernelSchedulePtrArrayBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSizeA == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSizeA == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm120, BuilderScheduleTag>)
+      || (SfVectorSizeA == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>)
+        ), "Incorrect SfVectorSize for MX_F4F6F8 is deduced.");
+
+       
+      static_assert((cute::is_base_of_v<KernelScheduleMxf8f6f4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelSchedulePtrArrayMxf8f6f4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleMxf8f6f4Sm120, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm120, BuilderScheduleTag>
+                  || is_auto_instr_selection_policy()), "Incorrect Kernel Schedule Policy for Mx_F4F6F8 type inputs.");
+
+      return true;
+    }
+    else if constexpr ((sizeof_bits_v<ElementA> == 4 && sizeof_bits_v<ElementB> == 4)) {
+       
+       
+       
+       
+
+       
+      static_assert(cute::is_same_v<ElementSFA, cutlass::float_ue8m0_t> 
+                      || cute::is_same_v<ElementSFA, cutlass::float_ue4m3_t>
+                      , "MXNV_F4 supports ue8m0 and ue4m3 SF types");
+       
+      static_assert(
+         (  
+          cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float4_t> && 
+          cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float4_t>
+         ) ||
+         (  
+          (
+            cute::is_same_v<ElementA, cutlass::float_e2m1_t>
+          ) &&
+          (
+            cute::is_same_v<ElementB, cutlass::float_e2m1_t>
+          )
+         ), "Incorrect types for A and B for MXNV_F4");
+         
+         
+        static_assert((cute::is_base_of_v<KernelScheduleMxf8f6f4Sm100, BuilderScheduleTag>          ||
+                       cute::is_base_of_v<KernelScheduleMxNvf4Sm100, BuilderScheduleTag>            ||
+                       cute::is_base_of_v<KernelSchedulePtrArrayMxf8f6f4Sm100, BuilderScheduleTag>  ||
+                       cute::is_base_of_v<KernelSchedulePtrArrayMxNvf4Sm100, BuilderScheduleTag>    ||
+                       cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm100, BuilderScheduleTag>    ||
+                       cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm100, BuilderScheduleTag>      ||
+                       cute::is_base_of_v<KernelScheduleMxf8f6f4Sm120, BuilderScheduleTag>          ||
+                       cute::is_base_of_v<KernelScheduleMxNvf4Sm120, BuilderScheduleTag>            ||
+                       cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm120, BuilderScheduleTag>    ||
+                       cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm120, BuilderScheduleTag>      ||
+                       is_auto_instr_selection_policy()), "Incorrect Kernel Schedule Policy for F4 type inputs.");
+
+         
+        if constexpr (cute::is_base_of_v<KernelScheduleMxf8f6f4Sm100, BuilderScheduleTag>
+                   || cute::is_base_of_v<KernelSchedulePtrArrayMxf8f6f4Sm100, BuilderScheduleTag>
+                   || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm100, BuilderScheduleTag>
+                   || cute::is_base_of_v<KernelScheduleMxf8f6f4Sm120, BuilderScheduleTag>
+                   || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm120, BuilderScheduleTag>) {
+           
+          static_assert(cute::is_same_v<ElementSFA, cutlass::float_ue8m0_t>, "MX_F4F6F8 only supports ue8m0 SF type");
+          static_assert((cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float4_t> &&
+                         cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float4_t>) ||
+                        (cute::is_same_v<ElementA, cutlass::float_e2m1_t> &&
+                         cute::is_same_v<ElementB, cutlass::float_e2m1_t>), "Incorrect types for A and B for MX_F4F6F8");
+          static_assert(detail::find_vector_size<BuilderScheduleTag>() == SfVectorSizeA,
+                        "Kernel Schedule policy doesn't match the scale factor vector size.");
+          return true;
+        }
+        else if constexpr (cute::is_base_of_v<KernelScheduleMxNvf4Sm100, BuilderScheduleTag>
+                        || cute::is_base_of_v<KernelSchedulePtrArrayMxNvf4Sm100, BuilderScheduleTag>
+                        || cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm100, BuilderScheduleTag>
+                        || cute::is_base_of_v<KernelScheduleMxNvf4Sm120, BuilderScheduleTag>
+                        || cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm120, BuilderScheduleTag>) {
+            static_assert((UmmaMajorA == UMMA::Major::K && UmmaMajorB == UMMA::Major::K), "MX/NV_F4 only supports RowMajor A, and ColMajorB");
+            static_assert(detail::find_vector_size<BuilderScheduleTag>() == SfVectorSizeA,
+                          "Kernel Schedule policy doesn't match the scale factor vector size.");
+          return true;
+        }
+        else {  
+           
+           
+          static_assert(is_auto_instr_selection_policy(), "Kernel Schedule policy should be auto");
+          if constexpr (SfVectorSizeA == 16 || SfVectorSizeB == 16
+                        || cute::is_same_v<ElementSFA, cutlass::float_ue4m3_t>
+                       ) {  
+            static_assert((UmmaMajorA == UMMA::Major::K && UmmaMajorB == UMMA::Major::K), "NV_F4 only supports RowMajor A, and ColMajorB");
+            return true;
+          }
+          return true;
+        }
+    }
+    else {
+      return false;
+    }
+  return false;
+}
+
+template <
+  class TileShape_MNK,  
+  class ClusterShape_MNK,
+  class BuilderScheduleTag
+>
+CUTLASS_HOST_DEVICE
+static constexpr bool
+is_2sm() {
+   
+  if constexpr (cute::is_base_of_v<KernelSchedule2Sm, BuilderScheduleTag>) { return true; }
+   
+  else if constexpr (cute::is_base_of_v<KernelSchedule1Sm, BuilderScheduleTag>) { return false; }
+   
+  else {
+    if constexpr (!cute::is_static_v<ClusterShape_MNK>) {
+       
+       
+      static_assert(get<0>(TileShape_MNK{}) != 256, "If M=256, auto policy can't create 2sm kernels. Specify a 2SM policy");
+      return false;
+    }
+    else if constexpr (cute::is_static_v<ClusterShape_MNK> && cute::get<0>(ClusterShape_MNK{}) % 2 == 0) {
+       
+      if constexpr (get<0>(TileShape_MNK{}) == 256) {
+        return true;
+      }
+      else if constexpr (get<0>(TileShape_MNK{}) == 128) {
+        return false;
+      }
+      else {
+        static_assert(get<0>(TileShape_MNK{}) == 0, "Unsupported M dimension for TileShape_MNK.");
+      }
+    }
+    else { return false;}
+  }
+}
+
+template <
+  class ElementPairA,
+  class ElementPairB,
+  class ElementAccumulator,
+  UMMA::Major UmmaMajorA,
+  UMMA::Major UmmaMajorB,
+  class BuilderScheduleTag
+>
+CUTLASS_HOST_DEVICE
+static constexpr auto
+select_instr() {
+  using ElementSFA = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::sf_type;
+  using ElementSFB = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::sf_type;
+  using ElementA = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::data_type;
+  using ElementB = typename detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::data_type;
+  constexpr uint32_t SfVectorSizeA = detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairA>::SfVectorSize;
+  constexpr uint32_t SfVectorSizeB = detail::blockscaled::blockscaled_type<BuilderScheduleTag, ElementPairB>::SfVectorSize;
+  constexpr int SfVectorSize = SfVectorSizeA > SfVectorSizeB ? SfVectorSizeA : SfVectorSizeB;
+  using ElementSF = ElementSFA;
+
+  if constexpr (cute::is_base_of_v<KernelScheduleMxf8f6f4Sm100, BuilderScheduleTag>
+             || cute::is_base_of_v<KernelSchedulePtrArrayMxf8f6f4Sm100, BuilderScheduleTag>
+             || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm100, BuilderScheduleTag>
+             || cute::is_base_of_v<KernelScheduleMxf8f6f4Sm120, BuilderScheduleTag>
+             || cute::is_base_of_v<KernelScheduleSparseMxf8f6f4Sm120, BuilderScheduleTag>) {
+    return detail::blockscaled::BlockScaledInstr::MXF4F6F8;
+  }
+  else if constexpr (cute::is_base_of_v<KernelScheduleMxNvf4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelSchedulePtrArrayMxNvf4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm100, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleMxNvf4Sm120, BuilderScheduleTag>
+                  || cute::is_base_of_v<KernelScheduleSparseMxNvf4Sm120, BuilderScheduleTag>) {
+    return detail::blockscaled::BlockScaledInstr::MXF4_NVF4;
+  }
+  else {
+     
+    if constexpr ((sizeof_bits_v<ElementA> >= 6 && sizeof_bits_v<ElementA> <= 8) &&
+                  (sizeof_bits_v<ElementB> >= 6 && sizeof_bits_v<ElementB> <= 8)) {
+       
+      static_assert(
+         (SfVectorSize == 32 && cute::is_same_v<KernelScheduleAuto, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelTmaWarpSpecializedPingpong, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelTmaWarpSpecializedCooperative, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelSchedulePtrArrayBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSize == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag>
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm120, BuilderScheduleTag>)
+      || (SfVectorSize == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>)
+        ), "Incorrect SfVectorSize for MX_F4F6F8 is deduced.");
+      return detail::blockscaled::BlockScaledInstr::MXF4F6F8;
+    }
+    else if constexpr (( sizeof_bits_v<ElementA> == 4 && (sizeof_bits_v<ElementB> == 6 || sizeof_bits_v<ElementB> == 8)) ||
+                      ((sizeof_bits_v<ElementA> == 6 || sizeof_bits_v<ElementA> == 8) && sizeof_bits_v<ElementB> == 4)) {
+       
+      return detail::blockscaled::BlockScaledInstr::MXF4F6F8;
+    }
+    else if constexpr (sizeof_bits_v<ElementA> == 4 && sizeof_bits_v<ElementB> == 4) {
+       
+      if constexpr (UmmaMajorA == UMMA::Major::K && UmmaMajorB == UMMA::Major::K) {
+         
+        return detail::blockscaled::BlockScaledInstr::MXF4_NVF4;
+      }
+      else {
+        static_assert(
+        ((SfVectorSize == 32 && cute::is_same_v<KernelScheduleAuto, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelTmaWarpSpecializedPingpong, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelTmaWarpSpecializedCooperative, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelSchedulePtrArrayBlockScaledGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSize == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm100, BuilderScheduleTag>)
+      || (SfVectorSize == 32 && cute::is_base_of_v<KernelScheduleBlockScaledGemmSm120, BuilderScheduleTag>)
+      || (SfVectorSize == 64 && cute::is_base_of_v<KernelScheduleBlockScaledSparseGemmSm120, BuilderScheduleTag>)
+          ), "Incorrect SfVectorSize for MX_F4F6F8 is deduced.");
+
+        static_assert(cute::is_same_v<ElementSF, cutlass::float_ue8m0_t> &&
+                      (cute::is_same_v<ElementA, cutlass::float_e2m1_t> &&
+                       cute::is_same_v<ElementB, cutlass::float_e2m1_t> ||
+                       cute::is_same_v<ElementA, cutlass::type_erased_dynamic_float4_t> &&
+                       cute::is_same_v<ElementB, cutlass::type_erased_dynamic_float4_t>),
+                      "Only MXF4 support with non-TN and MMA.MXF8F6F4.");
+        return detail::blockscaled::BlockScaledInstr::MXF4F6F8;
+      }
+    }
+  }
+}
+
+}  
+
+}  
+
+ 
+
+}  
