@@ -1435,7 +1435,7 @@ class PackedW4MLP(torch.nn.Module):
         self.down_proj = down_proj
         self.gate_up_quant_threads = 1024 if down_proj.stage == 'flow' else 512
         self.a8_gate_up_ilp_unroll = 0
-        self.a8_compact_gate_up_product = False
+        self.a8_compact_gate_up_product = down_proj.stage == 'prefix' and down_proj.in_features == 16384 and down_proj.out_features == 2048 and gate_up.channel_layout == 'gate_up_interleaved_v1'
         self.a8_compact_gate_up_product_variant = 15
         self.a8_compact_dual_gate_up = False
         self.a8_compact_dual_gate_up_approx = False
