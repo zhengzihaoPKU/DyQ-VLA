@@ -18,17 +18,17 @@ __global__ void prefetch_l2_cache_lines_kernel(
        line < cache_lines;
        line += static_cast<std::int64_t>(gridDim.x) * blockDim.x) {
     const void* address = pointer + line * kCacheLineBytes;
-     
-     
-     
+    // This is a cache hint only: it has no architecturally visible output and
+    // therefore cannot alter the quantized model.  The volatile PTX prevents
+    // the compiler from deleting the otherwise side-effect-free request.
     asm volatile("prefetch.global.L2 [%0];" : : "l"(address));
   }
 }
 
- 
- 
- 
- 
+// Expand the canonical low-nibble-first signed W4 stream into the temporary
+// W8 operand consumed by the faster SM80 S8xS8 GateUp mainloop.  One thread
+// moves 16 packed bytes -> 32 signed bytes with two aligned 16-byte stores.
+// The destination is a rolling workspace, never a resident weight copy.
 __global__ void unpack_int4_signed_vector_kernel(
     const std::uint8_t* packed, std::int8_t* expanded,
     std::int64_t packed_bytes) {
@@ -76,8 +76,8 @@ __global__ void unpack_int4_signed_vector_kernel(
     destination[1] = second_output;
     return;
   }
-   
-   
+  // Generic tail is unreachable for the frozen GateUp shapes, but retaining
+  // it makes the public diagnostic safe for any contiguous byte count.
   for (std::int64_t index = byte_offset; index < packed_bytes; ++index) {
     const std::uint8_t value = packed[index];
     const std::uint8_t low = value & 0x0f;
@@ -89,7 +89,7 @@ __global__ void unpack_int4_signed_vector_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void prefetch_l2_cache_lines_cuda(
     torch::Tensor allocation, std::int64_t byte_offset,

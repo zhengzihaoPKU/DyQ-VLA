@@ -9,11 +9,11 @@
 
 namespace {
 
- 
- 
- 
- 
- 
+// SigLIP SO400M uses H=1152. PyTorch 2.7.1 dispatches this aligned BF16
+// LayerNorm to vectorized_layer_norm_kernel with dim3(32, 4). Keep the same
+// vector width, thread mapping, online Welford order, and inter-warp merge
+// topology. The only change is that the BF16 residual sum is produced in
+// registers instead of being written and then read by a second kernel.
 constexpr int kColumns = 1152;
 constexpr int kVectorWidth = 4;
 constexpr int kVectors = kColumns / kVectorWidth;
@@ -131,8 +131,8 @@ __global__ void siglip_residual_layernorm_bf16_kernel(
       shared + (FastExactMerge ? 2 * blockDim.y : blockDim.y);
 
   if constexpr (FastExactMerge) {
-     
-     
+    // Preserve the exact merge tree while replacing four CTA barriers with
+    // one publish barrier: combine(combine(w0,w2), combine(w1,w3)).
     if (threadIdx.x == 0) {
       mean_sigma[2 * threadIdx.y] = moments.mean;
       mean_sigma[2 * threadIdx.y + 1] = moments.sigma2;
@@ -209,7 +209,7 @@ void check_bf16_cuda_contiguous(const torch::Tensor& tensor,
   TORCH_CHECK(tensor.is_contiguous(), name, " must be contiguous");
 }
 
-}   
+}  // namespace
 
 void siglip_residual_layernorm_bf16_out_cuda(
     torch::Tensor input, torch::Tensor residual, torch::Tensor weight,

@@ -56,8 +56,8 @@ class GraphDispatcher {
   GraphDispatcher(GraphDispatcher&&) = delete;
   GraphDispatcher& operator=(GraphDispatcher&&) = delete;
 
-   
-   
+  // Clones and instantiates a graph during initialization.  A slot is immutable
+  // after installation and all eight slots must exist before seal().
   void install(Stage stage, ActBits bits, cudaGraph_t graph);
   void seal();
   void launch(const PrecisionPlan& plan, cudaStream_t stream) const;
@@ -75,4 +75,4 @@ class GraphDispatcher {
   bool sealed_{false};
 };
 
-}   
+}  // namespace dyq

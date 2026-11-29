@@ -1,0 +1,51 @@
+{
+  "schema": "dyq-quantvla-runtime-scope",
+  "checkpoint_family": "pi0.5-LIBERO QuantVLA quant-only W4",
+  "method": {
+    "precision_controller": "two-plan causal motion-budget selector",
+    "analysis1_compensation": "signed rotation-debt retention and repayment",
+    "analysis2_motion_budget": "translation-deficit and angular-acceleration risks",
+    "task_specific_rule": false,
+    "trajectory_bank": false,
+    "extra_model_forward": false
+  },
+  "prefix_activation_scope": {
+    "p4_plan": "packed Gate/Up projections in Prefix layers 12-17 use A4; every other packed Prefix module uses A8",
+    "p8_plan": "all packed Prefix modules use A8",
+    "capture_time_fixed": true,
+    "runtime_branch_or_extra_forward": false
+  },
+  "flow_weight_scope": {
+    "bf16_bypass_layers": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16],
+    "packed_w4_layers": [2, 5, 8, 11, 14, 17]
+  },
+  "flow_activation_scope": {
+    "all_plans": "packed Gate/Up and Down use A4"
+  },
+  "runtime": {
+    "flow_qk_variant": 11,
+    "parallel_bf16_flow_gate_up": true,
+    "fused_parallel_bf16_flow_gate_up_product": true,
+    "deferred_bf16_flow_mlp_residual": true,
+    "single_resident_w4_bitstream": true
+  },
+  "controller_profile": "dyq_method/configs/libero_controller_profile.json",
+  "executable_plans": ["P4F4", "P8F4"],
+  "forbidden_plans": ["P2F2", "P2F4", "P4F2", "P8F2", "P8F8-Down"],
+  "evidence": {
+    "formal_500": "results/formal_libero10_500/formal_paired_analysis.json"
+  },
+  "acceptance": {
+    "libero10_episodes": 500,
+    "candidate_success": 482,
+    "official_bf16_success": 464,
+    "candidate_request_episode_median_mean_ms": 33.161086791,
+    "official_bf16_request_episode_median_mean_ms": 92.304891219,
+    "request_speedup_vs_official": 2.783530340870848,
+    "candidate_plan_counts": {
+      "P4F4": 7198,
+      "P8F4": 19961
+    },
+    "gpu_audit_all_clean": true
+  }
+}

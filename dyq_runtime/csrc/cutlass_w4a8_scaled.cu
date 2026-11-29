@@ -9,7 +9,7 @@
 #include "cutlass/transform/threadblock/predicated_tile_iterator.h"
 #include "cutlass/transform/threadblock/regular_tile_iterator.h"
 
- 
+// Keep CUTLASS's legacy SM80 visitor templates ahead of PyTorch headers.
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -33,11 +33,11 @@ struct Identity {
   CUTLASS_HOST_DEVICE T operator()(T const& value) const { return value; }
 };
 
- 
- 
- 
- 
- 
+// Fixed M544 quant-on-load iterator. The logical A tensor is an exact BF16
+// GateUp product, while the shared-memory operand consumed by IMMA is signed
+// INT8. Per-token scales occupy a 544-float header immediately before the
+// product pointer. This lets the ordinary two-stage CUTLASS mainloop retain
+// its Tensor Core mapping without materializing a global INT8 activation.
 template <typename OriginalIterator>
 class PrefixProductQuantizingIterator {
  public:
@@ -154,10 +154,10 @@ class PrefixProductQuantizingIterator {
   }
 };
 
- 
- 
- 
- 
+// MmaPipelined predates CUTLASS's mixed-input warp operator and calls the
+// warp MMA directly with the fragments loaded from shared memory.  Mixed
+// S8xS4 first needs a register shuffle/upcast.  Keep CUTLASS's mainloop but
+// adapt the warp operator so each call performs that mandatory transform.
 template <typename WarpOperator>
 class PipelinedMixedInputWarpAdapter {
  public:
@@ -203,12 +203,12 @@ class PipelinedMixedInputWarpAdapter {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// CUTLASS's generic signed INT4 -> INT8 converter is exact, but separately
+// materializes the sign mask and OR for every group of four nibbles.  Preserve
+// its PRMT sign-replication path (which schedules better than an integer
+// multiply on SM80), while folding `(sign & 0xf0) | value` into one LOP3.
+// Two final PRMTs interleave even/odd values into the exact CUTLASS order.
+// This path changes neither the shared-memory iterator nor IMMA accumulation.
 CUTLASS_DEVICE
 cutlass::Array<std::int8_t, 8> fast_signed_int4_to_int8(
     cutlass::Array<cutlass::int4b_t, 8> const& source) {
@@ -255,9 +255,9 @@ cutlass::Array<std::int8_t, N> fast_signed_int4_to_int8(
   return result;
 }
 
- 
- 
- 
+// Drop-in warp operator for CUTLASS MmaMultistage.  Only operand B's numeric
+// conversion is specialized; CUTLASS's audited fragment shuffler, A operand
+// transform, serpentine MMA order and accumulator layout remain unchanged.
 template <typename WarpOperator>
 class FastSignedInt4ExpandWarpOperator {
  public:
@@ -315,10 +315,10 @@ class FastSignedInt4ExpandWarpOperator {
     const FragmentB shuffled_b = shuffler_b(source_b);
     destination_b = fast_signed_int4_to_int8(shuffled_b);
 
-     
-     
-     
-     
+    // ElementA is already signed INT8 for W4A8, so CUTLASS's A shuffler and
+    // converter are identity operations.  Keep the compile-time checks close
+    // to the assignment so this diagnostic cannot silently generalize to a
+    // different mixed-input pair.
     static_assert(
         cutlass::sizeof_bits<ElementA>::value ==
             cutlass::sizeof_bits<ElementAMma>::value,
@@ -338,17 +338,17 @@ class FastSignedInt4ExpandWarpOperator {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// SM80 has no mixed S8xS4 Tensor Core instruction.  The production path
+// therefore expands every W4 fragment to S8 and executes two K32 S8xS8 MMAs.
+// An exact signed byte q can instead be written as
+//
+//   q = low_u4(q) + 16 * high_s4(q).
+//
+// This operator consumes the unchanged S8 activation tile and unchanged W4
+// shared-memory tile, packs the two activation nibble planes in registers,
+// executes one U4xS4 plus one S4xS4 K64 MMA, and combines both results in
+// INT32 before the ordinary scaled epilogue.  It retains two Tensor Core
+// instructions per K64 while removing the W4->S8 expansion.
 template <typename BaseWarpOperator>
 class DualPlaneInt8Int4WarpOperator {
  public:
@@ -375,9 +375,9 @@ class DualPlaneInt8Int4WarpOperator {
       cutlass::int4b_t, cutlass::layout::ColumnMajor,
       std::int32_t, cutlass::layout::RowMajor,
       cutlass::arch::OpMultiplyAddSaturate>;
-   
-   
-   
+  // CUTLASS's universal adapter and staged-accumulation trait inspect this
+  // conventional alias.  Both component MMAs have the same shape and
+  // accumulator contract, so the low-plane instruction is representative.
   using ArchMmaOperator = LowMma;
   using Policy = cutlass::gemm::warp::MmaTensorOpPolicy<
       LowMma, cutlass::MatrixShape<1, 1>>;
@@ -507,13 +507,13 @@ class DualPlaneInt8Int4WarpOperator {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
+// The first register-only dual-plane experiment changed the warp iterator to
+// a K64 instruction while continuing to read the production S8 shared-memory
+// layout.  Those two layouts are not lane-compatible.  Keep the audited K32
+// S8/S4 iterators instead and pair two consecutive K32 fragments in registers
+// before issuing the native K64 U4xS4 and S4xS4 instructions.  This preserves
+// the exact production shared-memory mapping and consumes the same global A8
+// bytes; only the warp-level arithmetic changes.
 template <typename BaseWarpOperator>
 class PairedDualPlaneInt8Int4WarpOperator {
  public:
@@ -529,8 +529,8 @@ class PairedDualPlaneInt8Int4WarpOperator {
   using MathOperator = cutlass::arch::OpMultiplyAddSaturate;
   using ArchTag = cutlass::arch::Sm80;
   using OperatorClass = cutlass::arch::OpClassTensorOp;
-   
-   
+  // MmaMultistage must retain the production K32 iterator cadence.  The
+  // actual instructions issued on every second call are K64.
   using InstructionShape = typename BaseWarpOperator::InstructionShape;
   using IteratorA = typename BaseWarpOperator::IteratorA;
   using IteratorB = typename BaseWarpOperator::IteratorB;
@@ -576,10 +576,10 @@ class PairedDualPlaneInt8Int4WarpOperator {
 
   CUTLASS_DEVICE static std::uint32_t pack_byte_nibbles(
       std::uint32_t first, std::uint32_t second, int shift) {
-     
-     
-     
-     
+    // Compact four byte-wise nibbles into one 16-bit word.  The previous
+    // element loop expanded into a long shift/or dependency chain at every
+    // MMA issue.  These two butterfly stages compile to a handful of LOP3/
+    // shift instructions and preserve the same little-endian nibble order.
     auto compact = [](std::uint32_t value) {
       value &= 0x0F0F0F0Fu;
       value = (value | (value >> 4)) & 0x00FF00FFu;
@@ -637,9 +637,9 @@ class PairedDualPlaneInt8Int4WarpOperator {
       LowOperandA& low, HighOperandA& high,
       BaseMmaOperandA const& first,
       BaseMmaOperandA const& second) {
-     
-     
-     
+    // PTX mma.m16n8k32.s8 gives each lane four consecutive columns, while
+    // mma.m16n8k64.s4 needs eight.  Target lanes 0/2 gather source lanes 0/1
+    // and target lanes 1/3 gather source lanes 2/3 inside the same quad.
     const int lane = cutlass::arch::LaneId();
     const int lane_in_group = lane & 3;
     const int source_lane = (lane & ~3) + 2 * (lane_in_group & 1);
@@ -649,9 +649,9 @@ class PairedDualPlaneInt8Int4WarpOperator {
       BaseMmaOperandA const& source = k_half ? second : first;
       CUTLASS_PRAGMA_UNROLL
       for (int row_half = 0; row_half < 2; ++row_half) {
-         
-         
-         
+        // Every lane prepares both fixed words before the shuffle.  Selecting
+        // the word before __shfl would make the source lane use its own
+        // lane_in_group and silently mix the two 16-column halves.
         const std::uint32_t own_first_columns =
             pack_s8_word(source, row_half);
         const std::uint32_t own_second_columns =
@@ -681,9 +681,9 @@ class PairedDualPlaneInt8Int4WarpOperator {
       NativeOperandB& destination,
       BaseMmaOperandB const& first,
       BaseMmaOperandB const& second) {
-     
-     
-     
+    // The corresponding B mapping also combines two adjacent S8-K32 lanes.
+    // Lanes 0/1 select the low four source nibbles; lanes 2/3 select the high
+    // four.  Each K32 half becomes one native K64 B register.
     const int lane = cutlass::arch::LaneId();
     const int lane_in_group = lane & 3;
     const int source_lane = (lane & ~3) + 2 * (lane_in_group & 1);
@@ -717,9 +717,9 @@ class PairedDualPlaneInt8Int4WarpOperator {
       TransformedFragmentB& destination_b,
       FragmentA const& source_a,
       FragmentB const& source_b) const {
-     
-     
-     
+    // A is already native S8.  B must retain CUTLASS's audited cross-lane
+    // shuffle for the mixed S4->S8 K32 path before two logical K32 halves are
+    // concatenated into one native K64 S4 fragment.
     destination_a = source_a;
     cutlass::gemm::warp::detail::FragmentShuffler<
         typename BaseWarpOperator::ElementBMma, ElementB,
@@ -971,11 +971,11 @@ struct SignedScaledKernel {
   using Device = cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
 };
 
- 
- 
- 
- 
- 
+// Diagnostic W8A8 oracle for isolating the cost of the mixed W4->S8
+// transform.  It deliberately keeps the same integer accumulation, FP32
+// per-row/per-channel scaling and BF16 store as the production W4A8 path.
+// The expanded W8 tensor is benchmark-only and is never accepted by the
+// production archive or dispatcher.
 template <typename ThreadblockShape, typename WarpShape, int Stages>
 struct W8SignedScaledKernel {
   static constexpr bool kTrackMax = false;
@@ -1025,12 +1025,12 @@ struct W8SignedScaledKernel {
       cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
 };
 
- 
- 
- 
- 
- 
- 
+// Native S8xS8 counterpart of the compact GateUp epilogue.  This is paired
+// with AsyncSharedExpandSignedScaledKernel below: the resident/global tensor
+// remains canonical W4, each CTA expands one B stage in shared memory, and
+// the epilogue stores the model-visible BF16 GELU(gate)*up product directly.
+// Keeping this as a W8 configuration lets the accepted async shared-expansion
+// mainloop be reused without introducing an expanded global weight copy.
 template <typename ThreadblockShape, typename WarpShape, int Stages,
           bool TrackMax>
 struct W8SignedScaledGateUpKernel {
@@ -1077,10 +1077,10 @@ struct W8SignedScaledGateUpKernel {
       cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
 };
 
- 
- 
- 
- 
+// Reuse the complete production CUTLASS threadblock schedule and epilogue,
+// replacing only the warp-level signed INT4 expansion above.  This makes the
+// benchmark an attribution experiment rather than another independent GEMM
+// implementation.
 template <typename BaseConfiguration>
 struct FastExpandSignedScaledKernel {
   using EVT = typename BaseConfiguration::EVT;
@@ -1112,14 +1112,14 @@ struct FastExpandSignedScaledKernel {
       cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
 };
 
- 
- 
- 
- 
- 
- 
- 
- 
+// CTA-shared W4 -> S8 expansion experiment for the dominant Prefix GateUp.
+// The production mixed-input operator expands the same N-tile once per
+// M-warp.  Here the canonical W4 global iterator loads one compact tile,
+// NumericArrayConverter sign-extends it while writing the ordinary S8 shared
+// tile, and all M-warps consume that shared S8 tile with native S8xS8 MMA.
+// MmaPipelined is used deliberately: unlike MmaMultistage it exposes a
+// global-fragment -> shared-fragment transform hook.  No expanded weight is
+// ever written to global memory and the resident W4 bitstream is unchanged.
 template <typename W4Configuration, typename W8Configuration>
 struct SharedExpandSignedScaledKernel {
   using EVT = typename W8Configuration::EVT;
@@ -1134,21 +1134,21 @@ struct SharedExpandSignedScaledKernel {
   using W8SmemIteratorA = typename W8Mma::SmemIteratorA;
   using W4IteratorB = typename W4Mma::IteratorB;
   using W8SmemIteratorB = typename W8Mma::SmemIteratorB;
-   
-   
-   
-   
-   
-   
-   
-   
+  // A W4 DefaultMmaCore assigns a different set of logical B elements to
+  // each thread than the native W8 shared-memory iterator.  Converting the
+  // ordinary W4 fragment element-by-element therefore puts valid values in
+  // the wrong shared-memory addresses.  Read compact W4 with the *W8* B
+  // thread map instead.  Each access is 16 int4 values (64 bits), and the
+  // transformed fragment then has exactly the ownership/order expected by
+  // W8SmemIteratorB.  This preserves the canonical packed global bitstream;
+  // it only changes which CTA thread performs each load.
   using SharedExpandThreadMapB = typename W8SmemIteratorB::ThreadMap;
-   
-   
-   
-   
-   
-   
+  // CUTLASS may select PredicatedTileAccessIterator (the address-only helper)
+  // rather than PredicatedTileIterator for operand A when the CTA has four
+  // M128xN64 warps.  MmaPipelined needs a real fragment-owning iterator, so
+  // materialize it explicitly from the shared-memory iterator's identical
+  // thread map.  This is the same global A layout and access width as the W8
+  // kernel; only the wrapper supplying load()/Fragment is made explicit.
   using SharedExpandThreadMapA = typename W8SmemIteratorA::ThreadMap;
   using SharedExpandSmemIteratorA =
       cutlass::transform::threadblock::RegularTileIterator<
@@ -1208,12 +1208,12 @@ struct SharedExpandSignedScaledKernel {
       cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
 };
 
- 
- 
- 
- 
- 
- 
+// Store each compact 8-byte W4 access at the address of its corresponding
+// 16-byte W8 TensorOp access. The unused upper eight bytes are deliberate:
+// after cp.async completes, the stage hook loads the packed lower half and
+// overwrites the same 16-byte slot with sign-extended S8. This preserves the
+// native CUTLASS crosswise stage layout, avoids a second shared buffer, and
+// keeps future circular-buffer stages disjoint.
 template <typename FullSmemIteratorB, typename CompactElement>
 class DoubleStageCompactSmemIteratorB {
  public:
@@ -1271,12 +1271,12 @@ class DoubleStageCompactSmemIteratorB {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// Once a compact W4 stage is resident, every CTA thread loads its disjoint
+// logical fragment before any thread writes.  After the barrier the fragments
+// are sign-extended and stored with the native W8 shared-memory iterator.  A
+// second barrier makes the expanded stage visible to all M-warps.  The total
+// activation/weight representation in global memory remains the single
+// canonical W4 bitstream.
 template <typename FullSmemIteratorB, typename CompactElement>
 class CooperativeW4ToS8StageTransform {
  public:
@@ -1320,14 +1320,14 @@ class CooperativeW4ToS8StageTransform {
 
     CompactFragment packed;
     compact.load(packed);
-     
-     
-     
-     
-     
-     
-     
-     
+    // Each compact W4 access occupies the lower half of its own 16-byte W8
+    // slot (DoubleStageCompactSmemIteratorB deliberately keeps the full-W8
+    // physical stride).  A thread therefore reads exactly the slot it later
+    // overwrites; no other thread's compact fragment aliases those upper
+    // bytes.  MmaMultistage has already completed the cp.async stage before
+    // invoking this transform, so the pre-conversion CTA barrier carried no
+    // dependency.  Retain the post-store barrier because all M warps consume
+    // the shared expanded B tile.
     cutlass::NumericArrayConverter<
         FullElement, CompactElement, CompactFragment::kElements> convert;
     ExpandedFragment unpacked = convert(packed);
@@ -1336,12 +1336,12 @@ class CooperativeW4ToS8StageTransform {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// SM80-specific vector unpack for the same compact shared-memory stage.
+// One 32-bit packed word contains eight signed nibbles. Two byte-permute
+// instructions interleave the independently sign-extended low/high nibble
+// lanes into the exact 8-byte S8 fragment expected by CUTLASS. This replaces
+// the generic element converter without changing either global W4 layout or
+// any integer value observed by IMMA.
 template <typename FullSmemIteratorB, typename CompactElement>
 class VectorizedW4ToS8StageTransform {
  public:
@@ -1398,10 +1398,10 @@ class VectorizedW4ToS8StageTransform {
       const std::uint32_t bits = source[word];
       std::uint32_t low = bits & 0x0f0f0f0fU;
       std::uint32_t high = (bits >> 4) & 0x0f0f0f0fU;
-       
-       
-       
-       
+      // Sign-extend each nibble independently.  For sign bit 0x08,
+      // 0x08*31 == 0xf8 and the products from distinct byte lanes never
+      // overlap.  This is both lane-safe (unlike a packed subtract, whose
+      // borrow crosses bytes) and materially shorter than four shifts/ORs.
       low |= (low & 0x08080808U) * 31U;
       high |= (high & 0x08080808U) * 31U;
       destination[2 * word] = __byte_perm(low, high, 0x5140);
@@ -1412,13 +1412,13 @@ class VectorizedW4ToS8StageTransform {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
+// Byte-SIMD successor to VectorizedW4ToS8StageTransform.  __vsub4 performs
+// four independent modulo-256 byte subtractions, so (nibble ^ 8) - 8 is an
+// exact signed four-bit extension without cross-byte borrow.  This removes
+// the two byte-wise multiply/OR sign-extension chains while preserving every
+// S8 value consumed by IMMA.  Keep it as a separate transform so the full
+// model tournament can reject it independently on architectures where the
+// compiler lowers the video instruction poorly.
 template <typename FullSmemIteratorB, typename CompactElement>
 class ByteSimdW4ToS8StageTransform {
  public:
@@ -1485,9 +1485,9 @@ class ByteSimdW4ToS8StageTransform {
   }
 };
 
- 
- 
- 
+// Multistage successor to SharedExpandSignedScaledKernel.  Global W4 loads
+// retain the production cp.async pipeline; only one cooperative expansion is
+// performed per CTA stage, and native S8xS8 warp MMA consumes the result.
 template <
     typename W4Configuration, typename W8Configuration,
     cutlass::gemm::SharedMemoryClearOption SharedClear =
@@ -1525,10 +1525,10 @@ struct AsyncSharedExpandSignedScaledKernel {
       W8Mma::kCacheOpA,
       GlobalIteratorB,
       CompactSmemIteratorB,
-       
-       
-       
-       
+      // Compact W4 accesses are 8 B. SM80 cp.async.cg only accepts 16 B,
+      // while cp.async.ca natively accepts 4/8/16 B. The production weight
+      // stream is read-only and reused, so cache-all is also the appropriate
+      // policy for this diagnostic pipeline.
       cutlass::arch::CacheOperation::Always,
       typename W8Mma::ElementC,
       typename W8Mma::LayoutC,
@@ -1670,8 +1670,8 @@ struct SignedScaledResidualKernel {
       Multiply, Accum, WeightScale>;
   using MultiplyInput = cutlass::epilogue::threadblock::Sm80EVT<
       Multiply, MultiplyWeight, InputScale>;
-   
-   
+  // The unfused model materializes the dequantized Linear result as BF16
+  // before the residual add.  Retain that observable rounding point.
   using RoundProjection = cutlass::epilogue::threadblock::VisitorCompute<
       Identity, ElementOutput, ElementCompute,
       cutlass::FloatRoundStyle::round_to_nearest>;
@@ -1736,7 +1736,7 @@ struct SignedScaledGatedResidualKernel {
   using Gate = cutlass::epilogue::threadblock::VisitorRowBroadcast<
       OutputTileThreadMap, ElementOutput,
       cute::Stride<_0, _1, std::int64_t>>;
-   
+  // Match pi0.5 exactly: BF16 Linear -> BF16 gate product -> BF16 add.
   using MultiplyGate = cutlass::epilogue::threadblock::VisitorCompute<
       cutlass::multiplies, ElementOutput, ElementCompute,
       cutlass::FloatRoundStyle::round_to_nearest>;
@@ -1844,12 +1844,12 @@ using LargeGateUpProductOnlyM64N256WarpM64Stage3 =
     SignedScaledGateUpKernel<
         cutlass::gemm::GemmShape<64, 256, 64>,
         cutlass::gemm::GemmShape<64, 64, 64>, 3, false>;
- 
- 
- 
- 
- 
- 
+// The compact GateUp epilogue performs BF16 rounding, tanh-GELU and the
+// elementwise product before storing half as many columns.  The plain GEMM
+// prefers two warps for this M64xN128 tile, but that leaves the nonlinear
+// epilogue under-parallelized.  These fixed-shape candidates deliberately
+// spend four/eight warps on the same tile without changing the MMA reduction
+// order or any model-visible BF16 boundary.
 using LargeGateUpProductOnlyM64N128WarpM32N64Stage3 =
     SignedScaledGateUpKernel<
         cutlass::gemm::GemmShape<64, 128, 64>,
@@ -1910,21 +1910,21 @@ using LargeM64N128WarpM64Stage4 = SignedScaledKernel<
 using LargeM64N128WarpM64Stage5 = SignedScaledKernel<
     cutlass::gemm::GemmShape<64, 128, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 5>;
- 
- 
- 
- 
- 
- 
+// Fixed M544 GateUp occupancy experiment.  The production M64xN128 CTA has
+// two warps and a 235-register/thread footprint, which limits SM80 to four
+// resident CTAs (eight warps).  Halving N lets one warp own the whole output
+// tile and cuts its accumulator footprint without changing the K64 reduction
+// order or the canonical W4 bitstream.  Variant 30 is diagnostic until a
+// complete Prefix graph promotes it; production dispatch remains variant 13.
 using LargeM64N64WarpM64Stage3 = SignedScaledKernel<
     cutlass::gemm::GemmShape<64, 64, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 3>;
- 
- 
- 
- 
- 
- 
+// Register-pressure candidate for the dominant fixed M544 GateUp.  Splitting
+// the N128 CTA into four N32 warps halves each warp's accumulator footprint
+// without assigning any W4 output column to more than one warp.  Prior
+// four/eight-warp candidates split M and therefore repeated the expensive W4
+// transform; this variant duplicates only the much smaller activation
+// fragment.
 using LargeM64N128WarpM64N32Stage3 = SignedScaledKernel<
     cutlass::gemm::GemmShape<64, 128, 64>,
     cutlass::gemm::GemmShape<64, 32, 64>, 3>;
@@ -2000,11 +2000,11 @@ using AsyncSharedExpandLargeM128N256WarpM64 =
     AsyncSharedExpandSignedScaledKernel<
         LargeN256Stage3,
         W8LargeM128N256WarpM64Stage3>;
- 
- 
- 
- 
- 
+// Preserve the M128 cross-warp reuse of one expanded W4 tile without the
+// N128 candidate's loss of grid parallelism.  The fixed M544/N32768 GateUp
+// launches 5*512=2560 M128xN64 CTAs (versus production's 9*256=2304). Four
+// M64xN32 warps retain the ordinary CUTLASS fragment iterator while pairs of
+// M warps share each one-time W4->S8 expansion in shared memory.
 using LargeM128N64WarpM64N32Stage3 = SignedScaledKernel<
     cutlass::gemm::GemmShape<128, 64, 64>,
     cutlass::gemm::GemmShape<64, 32, 64>, 3>;
@@ -2015,10 +2015,10 @@ using SharedExpandLargeM128N64WarpM64N32 =
     SharedExpandSignedScaledKernel<
         LargeM128N64WarpM64N32Stage3,
         W8LargeM128N64WarpM64N32Stage3>;
- 
- 
- 
- 
+// MmaMultistage requires an even number of instruction-K groups inside each
+// warp tile.  The native dual-plane operator consumes K64 per group, so both
+// the threadblock and warp span K128 while retaining the production
+// M64xN128 output tile.
 using LargeM64N128K128WarpM64Stage3 = SignedScaledKernel<
     cutlass::gemm::GemmShape<64, 128, 128>,
     cutlass::gemm::GemmShape<64, 64, 128>, 3>;
@@ -2026,29 +2026,29 @@ using DualPlaneLargeM64N128WarpM64Stage3 =
     DualPlaneSignedScaledKernel<LargeM64N128K128WarpM64Stage3>;
 using PairedDualPlaneLargeM64N128WarpM64Stage3 =
     PairedDualPlaneSignedScaledKernel<LargeM64N128WarpM64Stage3>;
- 
- 
- 
- 
- 
+// Fixed-shape pi0.5 prefix candidate.  Eight warps keep one N128 weight tile
+// resident while covering four times as many M rows as the production M64
+// kernel.  Variant 21 measures the ordinary padded M544 launch; variant 22
+// uses this kernel only for the exact M512 main region and delegates the
+// remaining 32 rows to the audited small-M kernel.
 using LargeM256N128WarpM64Stage3 = SignedScaledKernel<
     cutlass::gemm::GemmShape<256, 128, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 3>;
 using W8LargeM256N128WarpM64Stage3 = W8SignedScaledKernel<
     cutlass::gemm::GemmShape<256, 128, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 3>;
- 
- 
- 
- 
- 
+// The accepted M256 main tile is register-bound at 228 registers/thread and
+// exposes only eight resident warps.  Split each M64 warp tile into two M32
+// tiles: the CTA still expands each W4 stage only once, but 16 warps can hide
+// the cooperative expansion/barrier latency while each thread owns half as
+// many accumulators.
 using W8LargeM256N128WarpM32Stage3 = W8SignedScaledKernel<
     cutlass::gemm::GemmShape<256, 128, 64>,
     cutlass::gemm::GemmShape<32, 64, 64>, 3>;
- 
- 
- 
- 
+// Legal 12-warp counterpart: 139 registers/thread fits comfortably at 384
+// threads while three M tiles cover the fixed 544 rows with only 32 padded
+// rows.  This removes the separate tail launch without returning to the
+// eight-warp latency exposure of the M256 production kernel.
 using W8LargeM192N128WarpM32Stage3 = W8SignedScaledKernel<
     cutlass::gemm::GemmShape<192, 128, 64>,
     cutlass::gemm::GemmShape<32, 64, 64>, 3>;
@@ -2061,24 +2061,24 @@ using LargeM256N128WarpM64Stage4 = SignedScaledKernel<
 using W8LargeM256N128WarpM64Stage4 = W8SignedScaledKernel<
     cutlass::gemm::GemmShape<256, 128, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 4>;
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Exact M512 Prefix GateUp weight-reuse experiment.  The production
+// M256xN128 main tile launches two CTA rows for the fixed M512 main region,
+// so every canonical W4 N tile is fetched twice.  M512xN64 keeps the same
+// eight-warps-per-CTA schedule but covers all main rows in one CTA row,
+// trading a second read of the much smaller activation tile for one fewer
+// read of every W4 tile.  The M32 tail remains on the already audited
+// SmallK128 path.  CUTLASS maps the corresponding stage-2 configuration to
+// MmaPipelined, which is incompatible with the cooperative cp.async stage
+// transform, so only the legal stage-3 candidate is instantiated.
 using W8LargeM512N64WarpM64Stage3 = W8SignedScaledKernel<
     cutlass::gemm::GemmShape<512, 64, 64>,
     cutlass::gemm::GemmShape<64, 64, 64>, 3>;
- 
- 
- 
- 
- 
- 
+// Zero-global-memory GateUp diagnostic.  The fixed M512 main region is
+// covered by two M256 CTA rows.  Eight warps share one cooperative W4->S8
+// expansion of every B stage in CTA-local shared memory; the resident model
+// remains the single canonical W4 bitstream.  The M32 tail is dispatched to
+// the existing audited Small kernel, so no padded rows or global workspace
+// are introduced.
 using AsyncSharedExpandLargeM256N128WarpM64 =
     AsyncSharedExpandSignedScaledKernel<
         LargeM256N128WarpM64Stage3,
@@ -2089,11 +2089,11 @@ using AsyncVectorExpandLargeM256N128WarpM64 =
         W8LargeM256N128WarpM64Stage3,
         cutlass::gemm::SharedMemoryClearOption::kZfill,
         VectorizedW4ToS8StageTransform>;
- 
- 
- 
- 
- 
+// The M512 main region, N32768 output, and K2048 reduction are all exact tile
+// multiples.  Its cp.async iterator therefore never needs zero fill.  The
+// separately dispatched M32 tail keeps the ordinary audited kernel, so kNone
+// cannot expose an out-of-range load while avoiding predicated zfill work in
+// the dominant main launch.
 using AsyncVectorExpandLargeM256N128WarpM64NoZfill =
     AsyncSharedExpandSignedScaledKernel<
         LargeM256N128WarpM64Stage3,
@@ -2120,11 +2120,11 @@ using AsyncVectorExpandLargeM256N128WarpM64Stage4 =
         VectorizedW4ToS8StageTransform>;
 using AsyncSharedExpandLargeM256N128WarpM32 =
     AsyncSharedExpandSignedScaledKernel<
-         
-         
-         
-         
-         
+        // AsyncSharedExpand only consumes ElementB from the compact W4
+        // descriptor; the full M/N/thread map comes from the W8 descriptor.
+        // Reuse the valid 256-thread W4 descriptor so the 512-thread W8
+        // configuration is not rejected by an otherwise-unused compact-B
+        // thread map.
         LargeStage3,
         W8LargeM256N128WarpM32Stage3>;
 using AsyncSharedExpandLargeM192N128WarpM32 =
@@ -2172,7 +2172,7 @@ using SmallM16K128 = SignedScaledKernel<
 using SmallM16N64K128 = SignedScaledKernel<
     cutlass::gemm::GemmShape<16, 64, 128>,
     cutlass::gemm::GemmShape<16, 64, 64>, 3>;
-#if 0   
+#if 0  // CUTLASS legacy DefaultMmaCore only accepts logical Row/ColumnMajor here.
 using CongruousW4 = cutlass::layout::ColumnMajorTensorOpMultiplicandCongruous<4, 64>;
 using CongruousLarge = SignedScaledKernel<
     cutlass::gemm::GemmShape<128, 128, 64>,
@@ -2205,10 +2205,10 @@ using LargeK128Stage4Residual = SignedScaledResidualKernel<
 using LargeK128Stage5Residual = SignedScaledResidualKernel<
     cutlass::gemm::GemmShape<128, 128, 128>,
     cutlass::gemm::GemmShape<64, 64, 64>, 5>;
- 
- 
- 
- 
+// Exact A8=U4+16*S4 residual projection.  Reuse the accepted M544
+// K128/stage-3 schedule and its complete BF16 residual epilogue, replacing
+// only the warp arithmetic.  This tests the two native INT4 MMA planes on
+// the long-K Down and O projections without a second weight layout/copy.
 using PairedDualPlaneLargeK128Stage3Residual =
     PairedDualPlaneSignedScaledKernel<LargeK128Stage3Residual>;
 using LargeM64N128Stage3Residual = SignedScaledResidualKernel<
@@ -2712,7 +2712,7 @@ void launch_prefix_quant_on_load_gated_residual(
       cutlassGetStatusString(launched));
 }
 
-}   
+}  // namespace
 
 void cutlass_w4a8_prefix_quant_on_load_gated_residual_out_cuda(
     torch::Tensor product, torch::Tensor product_scale,
@@ -3104,15 +3104,15 @@ void cutlass_w4a8_signed_scaled_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 19) {
-       
-       
+      // Fixed pi0.5 GateUp: the main region is exactly M512 and the M32 tail
+      // no longer occupies a half-empty M64 CTA row.
       launch_signed_scaled_m544_split<
           LargeM64N128WarpM64Stage3, Small>(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 20) {
-       
-       
+      // Fixed pi0.5 QKV: the accepted M128 main tile handles exactly M512,
+      // followed by one exact M32 tail.
       launch_signed_scaled_m544_split<
           LargeWarpN32Stage3, Small>(
           qinput, input_scale, packed_weight, weight_scale,
@@ -3127,10 +3127,10 @@ void cutlass_w4a8_signed_scaled_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 23) {
-       
-       
-       
-       
+      // Exact pi0.5 GateUp: four M128 tiles cover the first 512 rows and one
+      // M32 tile covers the tail.  Unlike variant 19 this cuts the number of
+      // weight-consuming M partitions from nine to five; unlike a padded
+      // M128 launch it never computes the 96 nonexistent tail rows.
       launch_signed_scaled_m544_split<
           LargeStage5, Small>(
           qinput, input_scale, packed_weight, weight_scale,
@@ -3140,16 +3140,16 @@ void cutlass_w4a8_signed_scaled_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 25) {
-       
-       
+      // GateUp-only attribution candidate: identical M64xN128xK64 CUTLASS
+      // schedule with the specialized signed INT4 expansion.
       launch_signed_scaled<FastExpandLargeM64N128WarpM64Stage3>(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 26) {
-       
-       
-       
-       
+      // Exact A8xW4 experiment without materializing W8 weights.  Split every
+      // signed INT8 activation into an unsigned low nibble plus sixteen times
+      // a signed high nibble, then accumulate one U4xS4 and one S4xS4 K64
+      // tensor-core product into the same INT32 output.
       TORCH_CHECK(
           qinput.size(0) == 544 && logical_k == 2048 &&
               packed_weight.size(0) == 32768,
@@ -3158,19 +3158,19 @@ void cutlass_w4a8_signed_scaled_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 27) {
-       
+      // Production GateUp tile with one extra asynchronous pipeline stage.
       launch_signed_scaled<LargeM64N128WarpM64Stage4>(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 28) {
-       
+      // Production GateUp tile with two extra asynchronous pipeline stages.
       launch_signed_scaled<LargeM64N128WarpM64Stage5>(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 29) {
-       
-       
-       
+      // Preserve the production K32 shared-memory iterator and pair adjacent
+      // fragments in registers before native K64 dual-plane MMA.  This is the
+      // exact-layout successor to the rejected variant 26 experiment.
       TORCH_CHECK(
           qinput.size(0) == 544 && logical_k == 2048 &&
               packed_weight.size(0) == 32768,
@@ -3294,10 +3294,10 @@ void cutlass_w4a8_signed_scaled_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           output, logical_k, stream);
     } else if (variant == 45) {
-       
-       
-       
-       
+      // Main half of the exact M544 Prefix GateUp parallel-tail schedule.
+      // Python submits the independent final 32 rows on a side stream.  This
+      // entry therefore consumes exactly the first 512 rows and preserves the
+      // accepted variant-34 M256 mainloop and reduction order byte-for-byte.
       TORCH_CHECK(
           qinput.size(0) == 512 && logical_k == 2048 &&
               packed_weight.size(0) == 32768,
@@ -3349,26 +3349,26 @@ void cutlass_w4a8_signed_scaled_out_cuda(
     torch::Tensor qinput, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
     torch::Tensor output, std::int64_t logical_k) {
-   
-   
-   
-   
-   
-   
+  // Frozen pi0.5-LIBERO shape tournament (50 warmups, 500 interleaved
+  // repetitions on an uncontended A100) selected the K=128 pipeline for all
+  // small-M flow projections.  For the large-M prefix it only wins on the
+  // very wide fused Gate/Up projection; the K=64/stage-4 pipeline remains
+  // faster for Down/QKV/O.  This is a constant-time shape dispatch: it does
+  // not search, repack, allocate, or create a second weight layout at runtime.
   std::int64_t variant = 0;
   if (qinput.size(0) <= 32) {
-     
-     
+    // The M=16 tile avoids wasting 22 of 32 rows on pi0.5's M=10 flow.
+    // Wide GateUp uses N128 (variant 2); QKV/O/Down use N64 (variant 3).
     variant = (packed_weight.size(0) == 8192 && logical_k == 1024) ? 2 : 3;
   } else if (qinput.size(0) == 544 && packed_weight.size(0) == 32768 &&
              logical_k == 2048) {
-     
-     
-     
+    // Exact compact LIBERO prefix GateUp: the M64xN128 two-warp CTA wins the
+    // clean M544-v2 tournament while consuming the same canonical W4
+    // bitstream.
     variant = 13;
   } else if (qinput.size(0) == 544 && packed_weight.size(0) == 2560 &&
              logical_k == 2048) {
-     
+    // Exact compact LIBERO prefix QKV: the 64x32 warp tile wins at M544.
     variant = 10;
   } else if (qinput.size(0) == 968 && packed_weight.size(0) == 32768 &&
              logical_k == 2048) {
@@ -3479,7 +3479,7 @@ void cutlass_w8a8_signed_scaled_oracle_out_cuda(
   C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
-#if 0   
+#if 0  // Retained as a rejected layout experiment; see compile audit.
 void cutlass_congruous_w4a8_signed_scaled_out_cuda(
     torch::Tensor qinput, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
@@ -3609,19 +3609,19 @@ void cutlass_w4a8_signed_scaled_residual_variant_out_cuda(
           qinput, input_scale, packed_weight, weight_scale,
           residual, output, logical_k, stream);
     } else if (variant == 12) {
-       
+      // Fixed pi0.5 O/Down: exact M512 main region plus an M32 K128 tail.
       launch_signed_scaled_residual_m544_split<
           LargeK128Stage3Residual, SmallK128Residual>(
           qinput, input_scale, packed_weight, weight_scale,
           residual, output, logical_k, stream);
     } else if (variant == 13) {
-       
-       
+      // Long-K pi0.5 Down candidate: retain the accepted K128 tile while
+      // increasing asynchronous lookahead by one stage.
       launch_signed_scaled_residual<LargeK128Stage4Residual>(
           qinput, input_scale, packed_weight, weight_scale,
           residual, output, logical_k, stream);
     } else if (variant == 14) {
-       
+      // Long-K pi0.5 Down candidate with two additional lookahead stages.
       launch_signed_scaled_residual<LargeK128Stage5Residual>(
           qinput, input_scale, packed_weight, weight_scale,
           residual, output, logical_k, stream);
@@ -3646,9 +3646,9 @@ void cutlass_w4a8_signed_scaled_residual_out_cuda(
     torch::Tensor qinput, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
     torch::Tensor residual, torch::Tensor output, std::int64_t logical_k) {
-   
-   
-   
+  // The legacy M968 graph keeps N256/stage-3 because it wins at full-model
+  // level.  Exact M544 prefix profiling and a 50-warmup/500-repeat tournament
+  // select the 64x32 warp tile instead.  Small-M flow remains unchanged.
   const std::int64_t variant =
       qinput.size(0) <= 32 ? 0 : (qinput.size(0) == 544 ? 5 : 2);
   cutlass_w4a8_signed_scaled_residual_variant_out_cuda(

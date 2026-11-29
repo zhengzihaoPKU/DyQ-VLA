@@ -4,7 +4,7 @@
 #include "cutlass/gemm/device/gemm_batched.h"
 #include "cutlass/gemm/device/gemm_splitk_parallel.h"
 
- 
+// CUTLASS's SM80 templates must be visible before PyTorch headers.
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -53,10 +53,10 @@ using V5 = FlowQK<
     cutlass::gemm::GemmShape<32, 128, 32>,
     cutlass::gemm::GemmShape<16, 64, 32>, 3>;
 
- 
- 
- 
- 
+// pi0.5 uses one KV head broadcast over eight query heads.  Flattening the
+// contiguous [8,10,256] queries to [80,256] turns eight under-filled M=10
+// batched GEMMs into one substantially better occupied Tensor Core GEMM while
+// preserving the contiguous [8,10,978] score layout exactly.
 template <typename Threadblock, typename Warp, int Stages>
 using FlowFlatGqaQK = cutlass::gemm::device::Gemm<
     Element, cutlass::layout::RowMajor,
@@ -77,9 +77,9 @@ using V10 = FlowFlatGqaQK<
     cutlass::gemm::GemmShape<64, 128, 32>,
     cutlass::gemm::GemmShape<32, 64, 32>, 3>;
 
- 
- 
- 
+// Fixed action-expert O projection: [10,2048] x [2048,1024].  The original
+// contiguous BF16 Linear weight is interpreted as ColumnMajor, so this path
+// needs neither a repack nor a second weight representation.
 template <typename Threadblock, typename Warp, int Stages>
 using FlowO = cutlass::gemm::device::Gemm<
     Element, cutlass::layout::RowMajor,
@@ -109,10 +109,10 @@ using FlowO5 = FlowO<
     cutlass::gemm::GemmShape<16, 64, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 4>;
 
- 
- 
- 
- 
+// Fixed coalesced action-expert K/V projection:
+// [10,1024] x [1024,512].  As for Flow O, the contiguous Linear weight is
+// consumed directly as ColumnMajor; the production model keeps one storage
+// for K and V and this kernel introduces no repack or duplicate weights.
 using FlowKV0 = FlowO<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 3>;
@@ -132,10 +132,10 @@ using FlowKV5 = FlowO<
     cutlass::gemm::GemmShape<16, 64, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 4>;
 
- 
- 
- 
- 
+// Fixed action-expert Q projection: [10,1024] x [1024,2048].  Keep the
+// K32/warp-N32 reduction tree used by the exact PyTorch kernel while varying
+// CTA N and pipeline depth.  N32 exposes 64 CTAs instead of the generic
+// kernel's 32, which is important for the 108-SM A100 at batch one.
 using FlowQ0 = FlowO<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 2>;
@@ -164,10 +164,10 @@ using FlowQ8 = FlowO<
     cutlass::gemm::GemmShape<16, 128, 32>,
     cutlass::gemm::GemmShape<16, 64, 32>, 4>;
 
- 
- 
- 
- 
+// Fixed action-expert BF16 Down projection: [10,4096] x [4096,1024].
+// These candidates consume the checkpoint weight directly and preserve one
+// complete K traversal per output.  The tournament varies only the N tile and
+// pipeline depth to expose enough CTAs for the under-filled M=10 problem.
 using FlowDown0 = FlowO<
     cutlass::gemm::GemmShape<16, 128, 32>,
     cutlass::gemm::GemmShape<16, 64, 32>, 3>;
@@ -205,11 +205,11 @@ using FlowDown11 = FlowO<
     cutlass::gemm::GemmShape<16, 8, 32>,
     cutlass::gemm::GemmShape<16, 8, 32>, 9>;
 
- 
- 
- 
- 
- 
+// Diagnostic fixed-shape counterpart of the cuBLASLt sliced-K kernel used by
+// the unquantized QuantVLA Q and fused-KV projections.  These variants keep a
+// caller-owned static workspace so they are graph-capturable.  The tournament
+// first checks bitwise equality against the accepted PyTorch reduction before
+// any candidate is allowed into the runtime.
 template <typename Threadblock, typename Warp, int Stages>
 using FlowProjectionSplitK = cutlass::gemm::device::GemmSplitKParallel<
     Element, cutlass::layout::RowMajor,
@@ -247,13 +247,13 @@ using FlowProjectionSplitK6 = FlowProjectionSplitK<
     cutlass::gemm::GemmShape<64, 64, 32>,
     cutlass::gemm::GemmShape<32, 32, 32>, 6>;
 
- 
- 
- 
- 
- 
- 
- 
+// The frozen Flow cache mask has two permanently invalid key regions:
+// [512,768) and [800,960).  With V8's N64 tiling, tiles 8--11 and 13--14 are
+// completely masked.  Their raw scores are never model-visible: the following
+// exact softmax adds float32-min before exponentiation.  Skip the QK mainloop
+// for those CTAs and explicitly zero their score tile so the downstream input
+// remains deterministic.  All partially-active and active tiles execute the
+// unchanged V8 kernel.
 template <typename BaseKernel>
 struct StaticMaskedFlowQkGemm {
   using Params = typename BaseKernel::Params;
@@ -296,13 +296,13 @@ struct StaticMaskedFlowQkGemm {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed pi0.5 Flow QK -> exact-softmax cooperative superkernel.  The first
+// phase is the *unchanged* accepted V8 CUTLASS GEMM.  Expanding the launch to
+// 80 CTAs is safe because CUTLASS's identity swizzle returns immediately for
+// tiles outside its 2x16 QK grid.  A device-wide barrier then lets those same
+// 80 CTAs map one-to-one onto [head, query] rows for the existing lane-major
+// exact softmax.  Raw BF16 scores remain model-visible, which makes this a
+// strict launch-fusion experiment rather than a changed attention algorithm.
 template <typename GemmKernel>
 __global__ void flow_qk_softmax_exact_cooperative_kernel(
     typename GemmKernel::Params qk_params,
@@ -405,9 +405,9 @@ __global__ void flow_qk_softmax_exact_cooperative_kernel(
   }
 }
 
- 
- 
- 
+// Fixed flow AV: [8,10,978] x [8,978,256].  D is intentionally written
+// with ldc=8*256 and batch_stride=256, which is the contiguous
+// [1,query,head,dim] layout consumed directly by the O projection.
 template <typename Threadblock, typename Warp, int Stages>
 using FlowAV = cutlass::gemm::device::GemmBatched<
     Element, cutlass::layout::RowMajor,
@@ -427,9 +427,9 @@ using AV1 = FlowAV<
 using AV5 = FlowAV<
     cutlass::gemm::GemmShape<32, 128, 32>,
     cutlass::gemm::GemmShape<16, 64, 32>, 3>;
- 
- 
- 
+// Fixed-shape occupancy candidates for A100.  AV0 launches only
+// 8 heads * 4 N-tiles = 32 CTAs.  Narrower N tiles preserve the K traversal
+// and FP32 accumulation order while exposing 64 or 128 independent CTAs.
 using AV16 = FlowAV<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 2>;
@@ -449,15 +449,15 @@ using AV21 = FlowAV<
     cutlass::gemm::GemmShape<16, 16, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 3>;
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// The flat AV GEMM sees logical rows in [head, query] order because the
+// probabilities tensor is contiguous [8,10,978].  The O projection consumes
+// [query, head, width].  Permuting stores in the epilogue avoids both a
+// workspace and a follow-up transpose:
+//
+//   logical row = head * 10 + query
+//   physical row = query * 8 + head
+//
+// CUTLASS passes pitch-linear coordinates as (column, row) to PermuteDLayout.
 class FlowAvHeadToTokenMajor : public cutlass::layout::PermuteBase {
  public:
   CUTLASS_HOST_DEVICE
@@ -482,12 +482,12 @@ class FlowAvHeadToTokenMajor : public cutlass::layout::PermuteBase {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// Fixed pi0.5 GQA has one V head shared by all eight query heads.  Pairing two
+// adjacent heads into one logical M=20 GEMM lets the four-warp CTA load each V
+// tile once and reuse it for both heads.  The batch pointer advances by two
+// physical heads, while this epilogue maps the two logical [head, query] row
+// groups directly to the existing [query, head, width] output.  There is no
+// transpose or workspace.
 class FlowAvPairToTokenMajor : public cutlass::layout::PermuteBase {
  public:
   CUTLASS_HOST_DEVICE
@@ -529,9 +529,9 @@ using FlowPairedGqaAVKernel = cutlass::gemm::kernel::GemmBatched<
     typename FlowPairedGqaAVDefault::Epilogue,
     cutlass::gemm::threadblock::GemmBatchedIdentityThreadblockSwizzle>;
 
- 
- 
- 
+// Flattening [8,10,978] to [80,978] makes AV one GEMM.  The V operand is the
+// single broadcast KV head and the epilogue above writes directly to the final
+// token-major output.
 template <typename Threadblock, typename Warp, int Stages>
 using FlowFlatGqaAV = cutlass::gemm::device::Gemm<
     Element, cutlass::layout::RowMajor,
@@ -567,11 +567,11 @@ using AV14 = FlowFlatGqaAV<
 using AV15 = FlowFlatGqaAV<
     cutlass::gemm::GemmShape<128, 128, 32>,
     cutlass::gemm::GemmShape<64, 64, 32>, 3>;
- 
- 
- 
- 
- 
+// GQA-aware fixed-shape candidates for SM80.  The earlier flat variants used
+// M64/M128 tiles and exposed only 8--20 CTAs for the full 80x256 output.  M16
+// keeps the exact K32 traversal while producing 40 CTAs at N32 (or 20 at
+// N64), enough to occupy the A100 and still reuse the single broadcast V head
+// across adjacent flattened [head, query] rows.
 using AV22 = FlowFlatGqaAV<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 2>;
@@ -585,11 +585,11 @@ using AV25 = FlowFlatGqaAV<
     cutlass::gemm::GemmShape<16, 64, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 3>;
 
- 
- 
- 
- 
- 
+// Reuse CUTLASS's exact AV0 iterators, pipeline and epilogue while invoking
+// the sparse-static entry point added to MmaMultistage.  The logical problem
+// remains K=978; only MMA instructions whose A fragment is statically zero
+// are omitted.  Loads and stage progression remain unchanged in this first
+// correctness-oriented implementation.
 template <typename BaseKernel>
 struct StaticZeroAvGemmBatched {
   using Mma = typename BaseKernel::Mma;
@@ -654,11 +654,11 @@ struct StaticZeroAvGemmBatched {
   }
 };
 
- 
- 
- 
- 
- 
+// Execute only the three contiguous K regions that may carry nonzero flow
+// probabilities, while keeping AV0's exact warp MMA and epilogue.  Unlike the
+// earlier K576 materialization, the iterators retain their original K=978
+// coordinates.  Each segment drains its own CUTLASS pipeline into the same
+// FP32 accumulator, so masked spans neither load V nor issue zero MMAs.
 template <typename BaseKernel>
 struct SegmentedActiveAvGemmBatched {
   using Mma = typename BaseKernel::Mma;
@@ -714,8 +714,8 @@ struct SegmentedActiveAvGemmBatched {
       typename Mma::FragmentC accumulators;
       accumulators.clear();
 
-       
-       
+      // Nonzero or mixed regions in physical ascending order:
+      // [0,512), [768,800), [960,978).
       run_segment(
           params, shared_storage, tile, batch,
           0, 512, thread, warp, lane, accumulators);
@@ -744,10 +744,10 @@ struct SegmentedActiveAvGemmBatched {
   }
 };
 
- 
- 
- 
- 
+// Retain only the 36 K16 tiles that may contain nonzero probabilities, while
+// gathering the corresponding V rows from the restored K=978 cache.  The M16
+// shape is important: it matches the production AV0 instruction traversal
+// and was already verified to produce the same BF16 epilogue result.
 using FlowFlatGqaGatherAV = cutlass::gemm::device::Gemm<
     Element, cutlass::layout::RowMajor,
     Element, cutlass::layout::RowMajor,
@@ -773,8 +773,8 @@ __global__ void compact_flow_av_probabilities_bf16x2_kernel(
     std::int64_t vectors) {
   constexpr int kFullKeys = 978;
   constexpr int kCompactKeys = 576;
-   
-   
+  // A K=978 BF16 row is only four-byte aligned across rows.  BF16x2 is the
+  // widest vector that is valid for every [head,query] source row.
   constexpr int kElementsPerVector = 2;
   constexpr int kVectorsPerRow = kCompactKeys / kElementsPerVector;
   for (std::int64_t index =
@@ -798,17 +798,17 @@ __global__ void compact_flow_av_probabilities_bf16x2_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Materialize the three active K regions in their original K32 MMA order:
+//
+//   compact [0,512)   <- physical [0,512)
+//   compact [512,544) <- physical [768,800)
+//   compact [544,576) <- physical [960,992)
+//
+// The last physical range is zero-padded beyond K=978.  Consequently the
+// compact AV mainloop executes the exact same nonzero K32 fragments as AV0,
+// in the same order, while omitting thirteen all-zero K32 fragments.  The
+// probability tensor is head-specific; pi0.5's single KV value head is
+// materialized only once and broadcast by the following batched GEMM.
 __global__ void compact_flow_av_active_tiles_kernel(
     const std::uint32_t* probabilities,
     const uint4* value,
@@ -865,10 +865,10 @@ __device__ __forceinline__ int tiled626_av_key_to_full(int key) {
   return key + 352;
 }
 
- 
- 
- 
- 
+// Materialize only dense residue/K32 groups that contain an unmasked token.
+// Unlike the legacy K576 packing, the K626 layout preserves the exact K=978
+// CUTLASS residue-18 and K32 grouping, hence its FP32 accumulator and BF16
+// epilogue are bitwise identical for arbitrary runtime values.
 __global__ void tiled626_flow_av_active_tiles_kernel(
     const std::uint32_t* probabilities,
     const uint4* value,
@@ -910,17 +910,17 @@ __global__ void tiled626_flow_av_active_tiles_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// The restored pi0.5-LIBERO flow cache keeps the reference K=978 layout.
+// Two statically masked regions are exactly zero after prefix restoration:
+//
+//   [512, 768)  skipped right-wrist camera
+//   [788, 968)  restored prompt padding
+//
+// AV probabilities are therefore exactly zero there.  The mixed tiles
+// [784,800) and [960,976) are retained, while the 26 fully-zero K16 tiles are
+// skipped.  Skipping an MMA whose A operand is all zero leaves the FP32
+// accumulator bitwise unchanged, so the original K traversal and epilogue
+// rounding are preserved for every nonzero tile.
 __global__ void flow_av_skip_zero_tiles_bf16_kernel(
     const __nv_bfloat16* probabilities,
     const __nv_bfloat16* value,
@@ -966,7 +966,7 @@ __global__ void flow_av_skip_zero_tiles_bf16_kernel(
 
 #pragma unroll 1
   for (int tile = 0; tile < kKeyTiles; ++tile) {
-     
+    // [512,768) and [800,960) are complete zero-probability K16 tiles.
     if ((tile >= 32 && tile < 48) || (tile >= 50 && tile < 60)) continue;
     const int key_start = tile * kKeyTile;
 
@@ -1669,7 +1669,7 @@ void launch_flat_gqa_gather_av(
               cutlassGetStatusString(status));
 }
 
-}   
+}  // namespace
 
 void cutlass_flow_qk_bf16_variant_out_cuda(
     torch::Tensor query, torch::Tensor key, torch::Tensor output,
@@ -2053,8 +2053,8 @@ void cutlass_flow_qk_softmax_exact_cooperative_bf16_out_cuda(
   void* launch_arguments[] = {
       &params, &score_pointer, &mask_pointer, &probability_pointer,
       &head_stride, &query_stride, &scale};
-   
-   
+  // Preserve V8's original 2x16 identity-swizzle coordinates.  The extra
+  // three X columns return from QK and supply the remaining softmax rows.
   status = cudaLaunchCooperativeKernel(
       reinterpret_cast<const void*>(kernel), dim3(5, 16, 1),
       dim3(Kernel::kThreadCount), launch_arguments, shared_bytes, stream);

@@ -28,11 +28,11 @@ constexpr int kPaddedQueries = 16;
 constexpr int kPaddedSplitKeys = kTilesPerSplit * kTile;
 constexpr int kThreads = 320;
 
- 
- 
- 
- 
- 
+// One block is one [query-head, KV-split].  QK and AV use the same staged KV
+// allocation at different grid-wide phases.  Keeping the complete QK score
+// matrix in the caller-provided probability tensor lets the split-0 block
+// reproduce the accepted lane-major softmax reduction exactly; no split-local
+// online-softmax approximation is used.
 struct __align__(16) SplitKvSharedStorage {
   __nv_bfloat16 query[kPaddedQueries * kWidth];
   __nv_bfloat16 kv[kPaddedSplitKeys * kWidth];
@@ -79,8 +79,8 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
   const int valid_tiles = max(0, min(kTilesPerSplit, kKeyTiles - first_tile));
   const int first_key = first_tile * kTile;
 
-   
-   
+  // Stage a padded 16x256 Q tile.  The six inactive rows are required by
+  // m16n16k16 but never become model-visible.
   for (int index = threadIdx.x;
        index < kPaddedQueries * kWidth;
        index += blockDim.x) {
@@ -91,9 +91,9 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
         : __float2bfloat16_rn(0.0f);
   }
 
-   
-   
-   
+  // Stage exactly one disjoint KV slice per block.  Across the eight splits
+  // every physical key is loaded once per query head; the final padded keys
+  // are explicitly zero.
   for (int index = threadIdx.x;
        index < kPaddedSplitKeys * kWidth;
        index += blockDim.x) {
@@ -106,7 +106,7 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
   }
   __syncthreads();
 
-   
+  // QK: one warp owns one 16-key tile.  No output-column split repeats QK.
   if (warp < valid_tiles) {
     wmma::fragment<wmma::matrix_a, 16, 16, 16, __nv_bfloat16,
                    wmma::row_major> q_fragment;
@@ -132,9 +132,9 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
   }
   __syncthreads();
 
-   
-   
-   
+  // Materialize the accepted QK BF16 epilogue before scaling.  This temporary
+  // raw-score use of the probability buffer is overwritten by exact softmax
+  // after the first grid barrier.
   const int valid_keys = min(kPaddedSplitKeys, kKeys - first_key);
   for (int index = threadIdx.x;
        index < kQueries * valid_keys;
@@ -152,9 +152,9 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
 
   cg::this_grid().sync();
 
-   
-   
-   
+  // One CTA per head performs all ten independent softmax rows.  A warp owns
+  // one row, and lane l visits l, l+32, ... exactly like the accepted
+  // fixed-vec2 kernel.  XOR reduction and BF16 scale rounding are preserved.
   if (split == 0 && warp < kQueries) {
     float* softmax_values = reinterpret_cast<float*>(shared.kv);
     const int row = warp;
@@ -192,8 +192,8 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
 
   cg::this_grid().sync();
 
-   
-   
+  // Reuse the KV staging allocation for V and stage the now-global exact
+  // probabilities into a regular 16x128 tile.
   for (int index = threadIdx.x;
        index < kPaddedSplitKeys * kWidth;
        index += blockDim.x) {
@@ -218,9 +218,9 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
   }
   __syncthreads();
 
-   
-   
-   
+  // All eight warps each own two 16-column output tiles.  K is traversed in
+  // physical ascending order inside the split; the final grid phase combines
+  // split FP32 accumulators in the same ascending order.
   if (warp < 8) {
 #pragma unroll
     for (int group = 0; group < 2; ++group) {
@@ -277,7 +277,7 @@ __global__ void flow_attention_splitkv_cooperative_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void flow_attention_splitkv_cooperative_bf16_out_cuda(
     torch::Tensor query,

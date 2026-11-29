@@ -146,18 +146,18 @@ __global__ void quantize_int8_signed_single_read_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Losslessly recode each signed INT8 activation q into one unsigned-INT4 low
+// plane and one signed-INT4 high plane
+// planes without increasing the activation footprint:
+//
+//   q = low_u4 + 16 * high_s4,
+//   low_u4  = q & 0xf,
+//   high_s4 = q >> 4.
+//
+// Both planes use ordinary nibble packing.  This diagnostic kernel
+// deliberately shares the exact absmax reduction and rounding path of the
+// production signed-A8 quantizer so that only the output representation
+// changes.
 template <int MaxColumns, bool PowerOfTwoScale = false>
 __global__ void quantize_int8_dual_int4_single_read_kernel(
     const __nv_bfloat16* input, std::uint8_t* low_plane,
@@ -232,7 +232,7 @@ __global__ void quantize_int8_dual_int4_single_read_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void smooth_divide_bf16_out_cuda(
     torch::Tensor input, torch::Tensor smooth, torch::Tensor output) {

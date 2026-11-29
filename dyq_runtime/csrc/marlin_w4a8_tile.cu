@@ -98,10 +98,10 @@ __device__ __forceinline__ uint32_t lop3(
   return result;
 }
 
- 
- 
- 
- 
+// Select the same lane-dependent nibble from the low and high 16-bit halves
+// of two Marlin words.  Aligning each word once avoids four independent BFE
+// instructions in the inner K loop.  The LOP3s guarantee that mask-and-merge
+// stays a single instruction instead of expanding into separate AND/OR ops.
 __device__ __forceinline__ uint32_t extract_marlin_int8x4(
     uint32_t first, uint32_t second, int nibble) {
   const int shift = 4 * nibble;
@@ -137,8 +137,8 @@ __device__ __forceinline__ void load_b_fragment(
     const int nibble = ((lane / 2) & 1) + 2 * ((reg / 2) & 1);
     const uint32_t values =
         extract_marlin_int8x4(first, second, nibble);
-     
-     
+    // Marlin stores q+8. Toggling bit three gives signed INT4; the multiply
+    // fills the upper four bits independently in all four bytes.
     fragment[local_reg] = sign_extend_nibbles(values);
   }
 }
@@ -186,8 +186,8 @@ __device__ __forceinline__ uint32_t extract_marlin_s4_half(
                               source0_first, source0_second, nibble) |
       (extract_four_marlin_nibbles(
            source1_first, source1_second, nibble) << 16);
-   
-   
+  // Marlin stores q+8. Flipping the sign bit of every packed nibble restores
+  // the signed two's-complement S4 encoding consumed by mma.sync.
   return packed ^ 0x88888888u;
 }
 
@@ -509,7 +509,7 @@ __global__ void marlin_w4a4_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void marlin_w4a8_tile_int32_out_cuda(
     torch::Tensor input, torch::Tensor packed_weight, torch::Tensor output) {
@@ -612,9 +612,9 @@ void marlin_w4a8_scaled_variant_out_cuda(
             input_scale.data_ptr<float>(), weight_scale.data_ptr<float>(),
             output.data_ptr<at::BFloat16>(), m, n, k);
   } else if (variant == 3) {
-     
-     
-     
+    // The same accumulator footprint as the M64xN32 warp tile, but each
+    // warp owns M128xN16. This removes the duplicate Marlin-B decode between
+    // the two M warp groups and is intended for long-K Down projections.
     marlin_w4a8_kernel<true, 128, 128, 16><<<
         dim3(n / kTileN, (m + 127) / 128), 256, 0, stream>>>(
             input.data_ptr<std::int8_t>(),
@@ -631,9 +631,9 @@ void marlin_w4a8_scaled_out_cuda(
     torch::Tensor input, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
     torch::Tensor output) {
-   
-   
-   
+  // M=10 flow favors the latency-oriented M16 tile. Prefix uses the larger
+  // M128 tile provisionally; the frozen benchmark compares it against M64 in
+  // the same interleaved timing window before this dispatch is finalized.
   const std::int64_t variant = input.size(0) <= 32 ? 0 : 2;
   marlin_w4a8_scaled_variant_out_cuda(
       input, input_scale, packed_weight, weight_scale, output, variant);

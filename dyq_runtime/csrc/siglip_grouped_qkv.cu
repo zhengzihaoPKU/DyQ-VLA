@@ -23,9 +23,9 @@ namespace {
 
 constexpr int kSiglipHidden = 1152;
 
- 
- 
- 
+// The optional third output of CUTLASS's dual-GEMM example is intentionally
+// disabled below.  The functor remains part of the type contract, but is never
+// evaluated or stored by the StoreD2=false specialization.
 struct SelectFirstBf16 {
   struct Params {};
 
@@ -99,9 +99,9 @@ void launch_siglip_dual_linear(
   using TensorRefC = cutlass::TensorRef<Element const, LayoutC>;
   using TensorRefD = cutlass::TensorRef<Element, LayoutC>;
 
-   
-   
-   
+  // Row-major [tokens, features] is the same physical storage as the
+  // column-major transposed view [features, tokens].  The two camera inputs
+  // therefore become B0/B1 while a single W tile is operand A.
   TensorRefA ref_weight(weight_ptr, LayoutA(k));
   TensorRefB ref_first_input(first_input, LayoutB(k));
   TensorRefB ref_second_input(second_input, LayoutB(k));
@@ -178,7 +178,7 @@ void check_cublas(cublasStatus_t status, const char* operation) {
               " failed with cuBLAS status ", static_cast<int>(status));
 }
 
-}   
+}  // namespace
 
 void siglip_grouped_qkv_bf16_out_cuda(
     torch::Tensor input,
@@ -260,11 +260,11 @@ void siglip_grouped_qkv_bf16_out_cuda(
   cublasHandle_t handle = at::cuda::getCurrentCUDABlasHandle();
   check_cublas(cublasSetStream(handle, stream), "cublasSetStream");
 
-   
-   
-   
-   
-   
+  // Row-major X @ W^T is column-major W @ X^T. Keeping Q/K/V as three
+  // independent grouped members avoids the changed reduction tree caused by
+  // concatenating their N dimensions. C already contains the broadcast bias;
+  // beta=1 keeps bias in the GEMM accumulation/epilogue rather than adding it
+  // with a second model-visible BF16 rounding.
   const std::array<cublasOperation_t, 1> transa{CUBLAS_OP_T};
   const std::array<cublasOperation_t, 1> transb{CUBLAS_OP_N};
   const std::array<int, 1> m{kSiglipHidden};
@@ -276,9 +276,9 @@ void siglip_grouped_qkv_bf16_out_cuda(
   const std::array<int, 1> group_size{3};
   const std::array<float, 1> alpha{1.0f};
   const std::array<float, 1> beta{1.0f};
-   
-   
-   
+  // cuBLAS grouped GEMM requires the arrays of matrix pointers themselves to
+  // reside on the device. They are populated by the preceding bias-fill
+  // kernel so the operation remains allocation-free and graph-capturable.
   auto* pointer_base = reinterpret_cast<void**>(pointer_workspace.data_ptr());
   const auto* weights =
       reinterpret_cast<const void* const*>(pointer_workspace.data_ptr());

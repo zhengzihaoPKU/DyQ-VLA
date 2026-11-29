@@ -1,0 +1,197 @@
+{
+  "candidate_gpu_audit_all_clean": true,
+  "candidate_plan_counts": {
+    "P4F4": 7198,
+    "P8F4": 19961
+  },
+  "candidate_replans": 27159,
+  "candidate_request_episode_median_mean_ms": 33.161086791,
+  "candidate_success": 482,
+  "candidate_vs_official": {
+    "exact_mcnemar_p": 0.001430906355381012,
+    "improvements": [
+      [
+        0,
+        16
+      ],
+      [
+        0,
+        37
+      ],
+      [
+        1,
+        46
+      ],
+      [
+        2,
+        49
+      ],
+      [
+        3,
+        16
+      ],
+      [
+        6,
+        21
+      ],
+      [
+        6,
+        26
+      ],
+      [
+        6,
+        28
+      ],
+      [
+        6,
+        29
+      ],
+      [
+        6,
+        30
+      ],
+      [
+        6,
+        34
+      ],
+      [
+        6,
+        37
+      ],
+      [
+        8,
+        4
+      ],
+      [
+        8,
+        8
+      ],
+      [
+        8,
+        18
+      ],
+      [
+        8,
+        20
+      ],
+      [
+        8,
+        27
+      ],
+      [
+        8,
+        30
+      ],
+      [
+        8,
+        37
+      ],
+      [
+        8,
+        38
+      ],
+      [
+        8,
+        42
+      ],
+      [
+        8,
+        45
+      ],
+      [
+        8,
+        48
+      ],
+      [
+        8,
+        49
+      ]
+    ],
+    "regressions": [
+      [
+        2,
+        11
+      ],
+      [
+        6,
+        38
+      ],
+      [
+        8,
+        7
+      ],
+      [
+        8,
+        15
+      ],
+      [
+        8,
+        33
+      ],
+      [
+        8,
+        35
+      ]
+    ]
+  },
+  "episodes": 500,
+  "hierarchical_bootstrap": {
+    "candidate_minus_official_success_95ci": [
+      0.004,
+      0.082
+    ],
+    "draws": 10000,
+    "official_over_candidate_speedup_95ci": [
+      2.7506266071414855,
+      2.8218643508352534
+    ],
+    "seed": 20260815,
+    "unit": "task -> paired initial state; replans retained within episode"
+  },
+  "official_request_episode_median_mean_ms": 92.30489121900001,
+  "official_success": 464,
+  "per_task": {
+    "0": {
+      "candidate_success": 48,
+      "official_success": 46
+    },
+    "1": {
+      "candidate_success": 50,
+      "official_success": 49
+    },
+    "2": {
+      "candidate_success": 49,
+      "official_success": 49
+    },
+    "3": {
+      "candidate_success": 50,
+      "official_success": 49
+    },
+    "4": {
+      "candidate_success": 49,
+      "official_success": 49
+    },
+    "5": {
+      "candidate_success": 50,
+      "official_success": 50
+    },
+    "6": {
+      "candidate_success": 48,
+      "official_success": 42
+    },
+    "7": {
+      "candidate_success": 50,
+      "official_success": 50
+    },
+    "8": {
+      "candidate_success": 40,
+      "official_success": 32
+    },
+    "9": {
+      "candidate_success": 48,
+      "official_success": 48
+    }
+  },
+  "protocol": "dyq-quantvla-two-plan-clean-formal500-v1",
+  "request_speedup_vs_official": 2.783530340870848
+}

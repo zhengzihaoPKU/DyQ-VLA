@@ -11,11 +11,11 @@ namespace {
 
 constexpr int kThreads = 256;
 
- 
- 
- 
- 
- 
+// Reproduce transformers' BF16 expression exactly:
+//   (x * cos) + (rotate_half(x) * sin)
+// Both multiplications are materialized as BF16 tensors before the BF16 add,
+// so each arithmetic boundary is rounded explicitly rather than contracted
+// into an FP32 FMA.
 __global__ void rope_bf16_exact_kernel(
     const __nv_bfloat16* input, const __nv_bfloat16* cosine,
     const __nv_bfloat16* sine, __nv_bfloat16* output,
@@ -52,10 +52,10 @@ __global__ void rope_bf16_exact_kernel(
   }
 }
 
- 
- 
- 
- 
+// Process Gemma's Q and K RoPE tensors in one launch.  Q and K may have
+// different head counts (GQA), but share batch, token and head-width axes.
+// The elementwise arithmetic is intentionally identical to the single-tensor
+// kernel above; this fusion removes only one launch per attention layer.
 __global__ void dual_rope_bf16_exact_kernel(
     const __nv_bfloat16* query, const __nv_bfloat16* key,
     const __nv_bfloat16* cosine, const __nv_bfloat16* sine,
@@ -70,8 +70,8 @@ __global__ void dual_rope_bf16_exact_kernel(
   const std::int64_t key_elements = key_heads * length * width;
   const std::int64_t query_blocks =
       (query_elements + blockDim.x - 1) / blockDim.x;
-   
-   
+  // Q and K occupy disjoint block ranges.  The branch is therefore uniform
+  // for the entire CTA instead of being evaluated for every tensor element.
   const bool is_key = static_cast<std::int64_t>(blockIdx.x) >= query_blocks;
   const std::int64_t local_block = is_key
       ? static_cast<std::int64_t>(blockIdx.x) - query_blocks
@@ -112,8 +112,8 @@ __global__ void dual_rope_bf16_exact_kernel(
       __bfloat162float(first) + __bfloat162float(second));
 }
 
- 
- 
+// Flow-only chain fusion: rotate Q, rotate K directly into the suffix region
+// of the static cache, and copy V into its paired cache in one launch.
 __global__ void rope_static_cache_update_bf16_exact_kernel(
     const __nv_bfloat16* query, const __nv_bfloat16* key,
     const __nv_bfloat16* value, const __nv_bfloat16* cosine,
@@ -195,10 +195,10 @@ __global__ void rope_static_cache_update_bf16_exact_kernel(
   }
 }
 
- 
- 
- 
- 
+// Flow-only K/V half of rope_static_cache_update_bf16_exact_kernel.  This
+// deliberately preserves the exact scalar BF16 rounding sequence above, but
+// allows it to run on the existing fused-KV side stream while Q RoPE runs on
+// the origin stream.  No model-visible tensor or reduction order changes.
 __global__ void rope_static_cache_kv_update_bf16_exact_kernel(
     const __nv_bfloat16* key, const __nv_bfloat16* value,
     const __nv_bfloat16* cosine, const __nv_bfloat16* sine,
@@ -259,7 +259,7 @@ void check_rope_tensor(const torch::Tensor& value, const char* name,
               name, " must be contiguous");
 }
 
-}   
+}  // namespace
 
 void rope_bf16_exact_out_cuda(
     torch::Tensor input, torch::Tensor cosine, torch::Tensor sine,

@@ -118,10 +118,10 @@ __global__ void row_absmax_kernel(const scalar_t* input, float* scales,
     if (threadIdx.x < stride) values[threadIdx.x] = fmaxf(values[threadIdx.x], values[threadIdx.x + stride]);
     __syncthreads();
   }
-   
-   
-   
-   
+  // PyTorch's CUDA tensor/scalar division uses the fast scalar reciprocal for
+  // this scale expression. Match that one-ULP behavior here, while keeping the
+  // subsequent tensor/tensor division precise. Using --use_fast_math globally
+  // would also approximate the second division and change rare rounding ties.
   if (threadIdx.x == 0) scales[row] = __fdividef(fmaxf(values[0], 1.0e-8f), qmax);
 }
 
@@ -265,7 +265,7 @@ void check_cuda_matrix(const torch::Tensor& tensor, const char* name) {
   TORCH_CHECK(tensor.dim() == 2, name, " must be rank 2");
 }
 
-}   
+}  // namespace
 
 torch::Tensor pack_int4_cuda(torch::Tensor values) {
   check_cuda_matrix(values, "values");

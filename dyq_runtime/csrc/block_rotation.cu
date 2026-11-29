@@ -20,18 +20,18 @@ constexpr int kBlock32 = 32;
 constexpr int kWarps32 = 2;
 constexpr int kThreads32 = kWarps32 * 32;
 constexpr int kFlowGateRowsPerCta = 16;
- 
- 
- 
- 
- 
- 
- 
+// The fixed M=10 Flow GateUp boundary is dominated by the exact tanh-GELU
+// and smooth division that feed the two WMMA consumer warps.  Use two extra
+// producer warps to expose that scalar/SFU work without changing the WMMA
+// reduction tree or any BF16 rounding point.  One CTA stages the full 16x32
+// WMMA A tile; each thread owns two exact GELU/product/divide values while
+// only the first two warps retain the reference MMA tree.  This halves the
+// CTA count without the occupancy cost of a 512-thread block.
 constexpr int kFlowGateThreads = 8 * 32;
- 
- 
- 
- 
+// Large Prefix launches enough independent 16x32 blocks to saturate SM80
+// without the extra producer warps that hide scalar work at Flow M=10.
+// Four warps retain the identical two-warp WMMA tree while doubling CTA
+// residency for the fixed M544/K16384 boundary.
 constexpr int kPrefixGateThreads = 2 * 32;
 
 __device__ __forceinline__ __nv_bfloat16 exact_gelu_tanh_bf16(
@@ -59,11 +59,11 @@ __global__ void rotate32_bf16_tensorcore_kernel(
   wmma::fragment<wmma::accumulator, kTile, kTile, kTile, float> accumulator;
   wmma::fill_fragment(accumulator, 0.0f);
 
-   
-   
-   
-   
-   
+  // Treat every 32-wide output block as one row of the small GEMM.  The
+  // zigzag gather is performed while staging A, so the standalone global
+  // permutation and its BF16 materialization disappear.  The MMA reduction
+  // remains BF16xBF16->FP32 and the output is rounded once to BF16, matching
+  // the model-visible boundary of the original permute + matmul sequence.
   for (int k_start = 0; k_start < kBlock32; k_start += kTile) {
     for (int index = threadIdx.x; index < kTile * kTile;
          index += blockDim.x) {
@@ -122,11 +122,11 @@ __global__ void rotate32_bf16_tensorcore_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
+// Fixed Flow MLP boundary: materialize the exact BF16 GELU(Gate)*Up value,
+// apply QuantVLA's BF16 smooth division, and immediately consume that value
+// as the A operand of the first 32x32 DuQuant rotation.  The visible BF16
+// roundings and the WMMA reduction tree match the three-operation reference,
+// while two full activation round trips and two launches disappear.
 template <bool PermuteOutput>
 __global__ void gate_up_product_smooth_rotate32_bf16_tensorcore_kernel(
     const __nv_bfloat16* gate_up, const __nv_bfloat16* smooth,
@@ -222,13 +222,13 @@ __global__ void gate_up_product_smooth_rotate32_bf16_tensorcore_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed Flow QuantVLA consumer.  A single CTA owns one token row so the
+// permuted R2 output can stay in shared memory until the exact per-token
+// power-of-two scale is known.  This removes the standalone permutation,
+// BF16 R2 materialization, and quantization launches while preserving the
+// two model-visible boundaries: FP32 WMMA accumulation is rounded to BF16
+// before absmax/quantization, and the final signed A4 uses the same qmax=7
+// and nearest-power-of-two scale as quantize_pow2_signed_warp_out.
 template <int MaxColumns, int QMax, bool PackInt4, bool DualPlane,
           int QuantThreads = 256, bool PermuteInput = true,
           bool ProjectResidual = false, bool SparseA2 = false,
@@ -246,12 +246,12 @@ __global__ void permute_rotate32_quantize_pow2_kernel(
   using namespace nvcuda;
   constexpr int kQuantThreads = QuantThreads;
   constexpr int kQuantWarps = kQuantThreads / 32;
-   
-   
-   
-   
-   
-   
+  // A 256-thread CTA has eight warps.  The original implementation reused
+  // the two-warp 16x32 rotation micro-kernel and left six warps idle during
+  // every Tensor Core step.  Process four independent groups of 16 feature
+  // blocks at once so all eight warps own one accumulator.  This preserves
+  // the exact WMMA reduction and BF16 rounding boundary; it only exposes the
+  // block-diagonal R2 parallelism that was previously serialized.
   constexpr int kConcurrentGroups = kQuantWarps / kWarps32;
   static_assert(
       kConcurrentGroups == 4 || kConcurrentGroups == 8 ||
@@ -280,22 +280,22 @@ __global__ void permute_rotate32_quantize_pow2_kernel(
         accumulator;
     wmma::fill_fragment(accumulator, 0.0f);
     if (feature_group < blocks_per_row) {
-       
-       
-       
-       
-       
-       
-       
-       
+      // Every pair of warps owns an independent 16x32 R2 group.  The old
+      // kernel populated all groups cooperatively and used a full-CTA barrier
+      // before and after each 16-wide WMMA step.  Flow has only 64 feature
+      // blocks, so those barriers made the four live groups wait for four
+      // inactive groups.  Keep the exact same WMMA/BF16 boundary, but let the
+      // 64 threads in each live group populate and consume only their own
+      // shared tile.  Named barriers 1..8 are disjoint from __syncthreads'
+      // barrier 0 used by the row-wide max reduction below.
       const int group_barrier = warp_group + 1;
       for (int k_start = 0; k_start < kBlock32; k_start += kTile) {
         if constexpr (!PermuteInput && MaxColumns == 4096 &&
                       QuantThreads == 512) {
-           
-           
-           
-           
+          // The accepted Flow GateUp epilogue has already applied the frozen
+          // permutation, so this fixed K4096 consumer reads contiguous R1
+          // values.  Move two adjacent BF16 values per transaction while
+          // retaining the identical row-major WMMA tile and reduction tree.
           constexpr int kPairsPerTile = kTile * kTile / 2;
           for (int pair_index = group_thread;
                pair_index < kPairsPerTile;
@@ -390,15 +390,15 @@ __global__ void permute_rotate32_quantize_pow2_kernel(
   __syncthreads();
   const float scale = shared_scale;
   if constexpr (SparseA2) {
-     
-     
-     
-     
-     
-     
-     
-     
-     
+    // Match sparse_a2_pack_kernel's warp-local compressor directly on the
+    // R2 values cached above.  The first implementation assigned one full
+    // thread to every group of eight, which materialized q[8], magnitude[8]
+    // and score[4] in each lane, then staged selectors through shared memory.
+    // That register pressure made the otherwise faster sparse MMA path lose
+    // its end-to-end advantage.  Here one warp owns one 64-value metadata
+    // block: a pair of lanes owns each group of eight, and shuffles assemble
+    // the identical selector and compressed values without another CTA-wide
+    // barrier or shared-memory round trip.
     const int metadata_columns = static_cast<int>(logical_columns / 64);
     constexpr unsigned kHalfWarpMask = 0x0000ffffu;
     for (int block64 = warp; block64 < metadata_columns;
@@ -516,13 +516,13 @@ __global__ void permute_rotate32_quantize_pow2_kernel(
           ((static_cast<std::uint8_t>(high) & 0x0fU) << 4);
     }
 
-     
-     
-     
-     
-     
-     
-     
+    // The final Flow Down A4 boundary already owns the exact rounded R2
+    // activation, row scale, and signed quantization code.  Project its QDQ
+    // residual into the frozen three-dimensional rotation subspace here,
+    // while those values are resident, instead of materializing a BF16 R2
+    // tensor, unpacking A4, and launching an einsum.  One CTA owns one token;
+    // the first five executed action tokens write disjoint [token, axis]
+    // outputs, so the reduction is deterministic and needs no atomics.
     if constexpr (ProjectResidual) {
       if (token < 5) {
         float local_projection[ProjectionAxes] = {0.0f};
@@ -602,15 +602,15 @@ __global__ void permute_rotate32_quantize_pow2_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Exact fixed Flow-Down successor for K=4096.  The generic fused R2/A4
+// producer rounds every WMMA result to BF16, writes all 4096 values to a
+// shared row cache, reduces absmax, and reads that cache again to pack A4.
+// With 512 threads and eight independent R2 groups, K=4096 is exactly one
+// R2 iteration and every thread owns eight output scalars.  Keep those eight
+// rounded values in registers across the row-scale reduction and exchange
+// adjacent columns with a warp shuffle when packing.  This removes the
+// 8-KiB shared cache and its write/read round trip without changing any
+// model-visible BF16, Pow2-scale, rounding, or signed-nibble boundary.
 __global__ void rotate32_quantize_pow2_int4_register_4096_kernel(
     const __nv_bfloat16* input, const __nv_bfloat16* rotation,
     std::uint8_t* packed, float* scales) {
@@ -716,8 +716,8 @@ __global__ void rotate32_quantize_pow2_int4_register_4096_kernel(
 #pragma unroll
   for (int item = 0; item < kValuesPerThread; ++item) {
     const float low_value = __bfloat162float(rounded[item]);
-     
-     
+    // Every lane must participate in the full-mask shuffle.  Only even lanes
+    // consume the adjacent value and own the resulting packed byte.
     const float high_value =
         __shfl_down_sync(0xffffffffu, low_value, 1);
     if ((lane & 1) == 0) {
@@ -737,12 +737,12 @@ __global__ void rotate32_quantize_pow2_int4_register_4096_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
- 
+// Exact fixed Prefix successor to the generic dual-plane path above.  Each
+// of the 512 threads owns four adjacent BF16 pairs per R2 iteration and keeps
+// all sixteen pairs in registers until the row-wide Pow2 scale is known.
+// This removes the 16,384-element shared-memory cache and its write/read
+// round trip without changing WMMA accumulation, BF16 rounding, max
+// reduction, quantization, or the lossless low-U4/high-S4 representation.
 template <int Threads, bool StageInputSlab = false>
 __global__ void permute_rotate32_quantize_pow2_dual_register_kernel(
     const __nv_bfloat16* input, const std::int32_t* permutation,
@@ -778,17 +778,17 @@ __global__ void permute_rotate32_quantize_pow2_dual_register_kernel(
   __shared__ __nv_bfloat16
       a_tile[kConcurrentGroups][kTile * kTile];
   __shared__ float c_tile[kQuantWarps][kTile * kTile];
-   
-   
-   
-   
-   
-   
-   
-   
-   
-   
-   
+  // The QuantVLA permutation turns otherwise contiguous R2 inputs into
+  // effectively random global loads.  The opt-in 1024-thread candidate reads
+  // the complete 32-KiB row exactly once with coalesced accesses, then serves
+  // every permuted WMMA tile from shared memory.  Production schedules that
+  // do not request this candidate retain the original direct-global path.
+  // The production 1024-thread Prefix path stages a complete row.  Keep the
+  // slab 16-byte aligned so each thread can move eight adjacent BF16 values
+  // with one 128-bit transaction instead of issuing eight scalar loads and
+  // stores.  This changes only the transport into shared memory; the
+  // permutation, WMMA order, BF16 rounding and quantization below are
+  // unchanged.
   __shared__ __align__(16) __nv_bfloat16
       input_slab[StageInputSlab ? kColumns : 1];
   __shared__ float warp_maxima[kQuantWarps];
@@ -935,14 +935,14 @@ __global__ void permute_rotate32_quantize_pow2_dual_register_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
+// Register-light fixed Prefix R2 tournament.  The accepted single-CTA
+// kernel above retains all 16K rounded outputs until the row scale is known.
+// That is traffic-free, but it also makes register residency the occupancy
+// limiter.  This exact alternative partitions a row across independent CTAs,
+// materializes the same BF16 boundary once, and performs the row-wide Pow2
+// quantization in a second pass.  Max reduction is order-independent for the
+// finite activations admitted by the runtime, so the emitted A8 planes and
+// scale remain bit-for-bit identical.
 template <int Threads, int Splits>
 __global__ void permute_rotate32_dual_tiled_stage1_kernel(
     const __nv_bfloat16* input, const std::int32_t* permutation,
@@ -1101,11 +1101,11 @@ __global__ void permute_rotate32_dual_tiled_stage2_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Fixed pi0.5 Flow MLP boundary.  This preserves the exact BF16 R1 and R2
+// rounding points while removing the launch boundary between them.  Phase 1
+// uses the same 16-row CTA decomposition as the accepted GateUp/R1 kernel;
+// after a cooperative grid barrier, one CTA per token performs R2, the Pow2
+// scale reduction, and signed-A4 packing.
 template <int MaxColumns = 4096, int Threads = 256>
 __global__ void
 gate_up_product_smooth_r1_permute_r2_quantize_pow2_int4_cooperative_kernel(
@@ -1125,7 +1125,7 @@ gate_up_product_smooth_r1_permute_r2_quantize_pow2_int4_cooperative_kernel(
   const std::int64_t blocks_per_row = logical_columns / kBlock32;
   const std::int64_t flattened_rows = token_rows * blocks_per_row;
 
-   
+  // Phase 1: GELU(Gate)*Up, smooth, R1, then frozen zigzag scatter.
   const std::int64_t row_start =
       static_cast<std::int64_t>(blockIdx.x) * kFlowGateRowsPerCta;
   __shared__ __nv_bfloat16 phase1_a[kTile * kTile];
@@ -1208,7 +1208,7 @@ gate_up_product_smooth_r1_permute_r2_quantize_pow2_int4_cooperative_kernel(
   cooperative_groups::this_grid().sync();
   if (blockIdx.x >= token_rows) return;
 
-   
+  // Phase 2: R2, exact BF16 materialization, Pow2 A4 scale and packing.
   const std::int64_t token = blockIdx.x;
   const int warp_group = warp / kWarps32;
   const int warp_in_group = warp - warp_group * kWarps32;
@@ -1344,11 +1344,11 @@ __global__ void structured_spreading_rotation64_bf16_kernel(
   values[lane] = __bfloat162float(input[offset + lane]);
   __syncthreads();
 
-   
-   
-   
-   
-   
+  // Each fitted DuQuant R2 is a product of one or two exchanged spreading
+  // bases.  The base has a prefix/suffix structure, so a row-vector multiply
+  // needs O(64) arithmetic plus a parallel suffix scan instead of a dense
+  // 64x64 GEMM.  Keep FP32 state between factors and round only at the same
+  // model-visible BF16 output boundary.
   for (int step = 0; step < sequence_length; ++step) {
     const int channel = sequence[step];
     const int source = lane == 0 ? channel : (lane == channel ? 0 : lane);
@@ -1400,12 +1400,12 @@ __global__ void structured_spreading_rotation64_bf16_kernel(
   output[offset + lane] = __float2bfloat16_rn(values[lane]);
 }
 
- 
- 
- 
- 
- 
- 
+// Prefix Down consumes a fitted block-32 R2 that is exactly one exchanged
+// DuQuant spreading generator in every selected K=16384 layer of the frozen
+// archive.  One warp owns one 32-wide feature block and evaluates that
+// generator with shuffle scans.  The row stays resident until its Pow2 scale
+// is known, so this replaces the dense WMMA rotation while preserving the
+// same single BF16 boundary and lossless U4/S4 A8 carrier.
 __global__ void
 permute_structured_spreading32_quantize_pow2_dual_int4_kernel(
     const __nv_bfloat16* input, const std::int32_t* permutation,
@@ -1451,9 +1451,9 @@ permute_structured_spreading32_quantize_pow2_dual_int4_kernel(
       const float first =
           __shfl_sync(0xffffffffu, permuted, 0) *
           __bfloat162float(spreading_base[lane]);
-       
-       
-       
+      // Every lane must execute every full-mask shuffle.  Materialize the
+      // four cross-lane values before the lane-specific formula instead of
+      // placing shuffles inside divergent branches.
       const float permuted_prev =
           __shfl_up_sync(0xffffffffu, permuted, 1);
       const float permuted_30 =
@@ -1635,7 +1635,7 @@ void check_rotation_tensors(
               "rotation tensors must share one device");
 }
 
-}   
+}  // namespace
 
 void rotate64_bf16_out_cuda(
     torch::Tensor input, torch::Tensor rotation, torch::Tensor output) {
@@ -1842,10 +1842,10 @@ void permute_rotate32_quantize_pow2_int4_out_cuda(
   const auto columns = input.size(1);
   const auto packed_columns = packed.size(1);
   if (columns <= 2048) {
-     
-     
-     
-     
+    // Flow has only ten token rows, so a 256-thread CTA leaves substantial
+    // SM80 warp capacity unused.  Sixteen warps expose eight independent R2
+    // feature groups per iteration while retaining one CTA per row (required
+    // for the exact row-wise power-of-two scale and A4 packing boundary).
     permute_rotate32_quantize_pow2_kernel<2048, 7, true, false, 512><<<
         input.size(0), 512, 0, stream>>>(
         reinterpret_cast<const __nv_bfloat16*>(
@@ -2216,10 +2216,10 @@ void permute_rotate32_quantize_pow2_dual_int4_variant_out_cuda(
   c10::cuda::CUDAGuard guard(device);
   const auto stream = c10::cuda::getCurrentCUDAStream();
   if (threads == 1024) {
-     
-     
-     
-     
+    // One CTA still owns one complete row, so the Pow2 scale and all model-
+    // visible roundings remain identical to the accepted 512-thread path.
+    // Thirty-two warps process sixteen R2 groups concurrently: two WMMA
+    // rounds instead of four, with only eight BF16 pairs held per thread.
     permute_rotate32_quantize_pow2_dual_register_kernel<1024, true><<<
         544, 1024, 0, stream>>>(
         reinterpret_cast<const __nv_bfloat16*>(
@@ -2240,13 +2240,13 @@ void permute_rotate32_quantize_pow2_dual_int4_variant_out_cuda(
         low_plane.data_ptr<std::uint8_t>(),
         high_plane.data_ptr<std::uint8_t>(), scale.data_ptr<float>());
   } else {
-     
-     
-     
-     
-     
-     
-     
+    // The fixed Prefix shape can keep every BF16 R2 result in registers at
+    // 256 threads as well.  Compared with the generic fallback this removes
+    // the 16K-element shared cache and its second pass; compared with the
+    // production 512-thread kernel it trades sixteen extra BF16-pair
+    // registers per thread for half as many participating warps/barriers.
+    // Both schedules execute the identical WMMA operations and preserve the
+    // model-visible BF16 and row-wise Pow2 quantization boundaries.
     permute_rotate32_quantize_pow2_dual_register_kernel<256><<<
         544, 256, 0, stream>>>(
         reinterpret_cast<const __nv_bfloat16*>(

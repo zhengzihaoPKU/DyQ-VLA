@@ -25,11 +25,11 @@ __global__ void rms_inverse_kernel(
     const __nv_bfloat16* input, float* inverse_rms,
     std::int64_t rows, std::int64_t columns, float epsilon,
     bool output_mean) {
-   
-   
-   
-   
-   
+  // Match ATen's contiguous FP32 mean reduction for K>128 exactly.  The
+  // reference first materializes BF16->FP32 square, then Reduce.cuh uses
+  // input_vec_size=4, one warp per output, four independent accumulators,
+  // and ascending shfl-down offsets. BF16 squares are exactly representable
+  // in FP32, so computing them at load time preserves the same inputs.
   const std::int64_t row = blockIdx.x * blockDim.y + threadIdx.y;
   const bool active = row < rows;
   const int lane = threadIdx.x;
@@ -63,8 +63,8 @@ __global__ void rms_inverse_kernel(
     sum += __shfl_down_sync(0xffffffffu, sum, offset);
   }
   if (active && lane == 0) {
-     
-     
+    // ATen materializes mean before the following add+rsqrt pointwise op.
+    // Prevent nvcc from contracting across that visible FP32 boundary.
     const float mean = __fmul_rn(
         sum, 1.0f / static_cast<float>(columns));
     if (output_mean) {
@@ -102,8 +102,8 @@ __device__ __forceinline__ float normalized_bf16_value(
     std::int64_t index, std::int64_t column, float inverse_rms) {
   const float value = __bfloat162float(input[index]);
   const float gain = 1.0f + __bfloat162float(weight[column]);
-   
-   
+  // OpenPI performs RMSNorm in FP32 and converts the normalized activation
+  // back to its original BF16 dtype before activation quantization.
   return __bfloat162float(__float2bfloat16_rn(value * inverse_rms * gain));
 }
 
@@ -114,8 +114,8 @@ __device__ __forceinline__ float adarms_normalized_bf16_value(
   const float value = __bfloat162float(input[index]);
   const float scale = __bfloat162float(modulation_scale[column]);
   const float shift = __bfloat162float(modulation_shift[column]);
-   
-   
+  // OpenPI computes normalization and AdaRMS affine modulation in FP32, then
+  // converts the result back to the input BF16 dtype before the next Linear.
   return __bfloat162float(__float2bfloat16_rn(
       value * inverse_rms * (1.0f + scale) + shift));
 }
@@ -251,12 +251,12 @@ __device__ __forceinline__ float load_norm_parameter<__nv_bfloat16>(
   return __bfloat162float(values[column]);
 }
 
- 
- 
- 
- 
- 
- 
+// The production single-read Norm kernels launch one CTA per token row.  The
+// RMS reduction below deliberately reproduces ATen's summation tree, but the
+// following absmax has no floating-point accumulation order to preserve.
+// Reduce it in two shuffle levels instead of paying log2(Threads) full-CTA
+// barriers.  This is especially important for Flow, where the fixed M=10
+// shape invokes these kernels 360 times per inference.
 template <int Threads>
 __device__ __forceinline__ float block_absmax_shuffle(
     float local_max, float* warp_maxima) {
@@ -291,8 +291,8 @@ __device__ __forceinline__ float block_absmax_shuffle(
 __device__ __forceinline__ float aten_exact_inverse_from_cached(
     const __nv_bfloat16* cached, float* reductions,
     std::int64_t columns, float epsilon) {
-   
-   
+  // Reproduce the two ATen reduction trees used by frozen PI0.5 shapes while
+  // allowing the remaining 192/224 threads to participate in affine+quant.
   const int reduction_threads = columns == 1024 ? 64 : 32;
   float values[4] = {0.0f, 0.0f, 0.0f, 0.0f};
   if (threadIdx.x < reduction_threads) {
@@ -334,10 +334,10 @@ __device__ __forceinline__ float aten_exact_inverse_from_cached(
   return reductions[0];
 }
 
- 
- 
- 
- 
+// pi0.5 uses K=1024/2048. Cache one BF16 row in shared memory so RMS,
+// model-visible BF16 normalization, absmax, and quantization share a single
+// global activation read and a single kernel launch. The traversal order
+// matches rmsnorm_statistics_kernel to preserve the existing QDQ definition.
 template <int Threads, int QMax, bool PackInt4, bool EmitQServe, typename WeightT>
 __global__ void rmsnorm_quantize_single_read_kernel(
     const __nv_bfloat16* input, const WeightT* weight,
@@ -418,13 +418,13 @@ __global__ void rmsnorm_quantize_single_read_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Losslessly represent the exact signed-A8 code q as two packed INT4 planes:
+//
+//   q = low_u4(q) + 16 * high_s4(q).
+//
+// Keep the same single-read RMSNorm, ATen-compatible reduction tree, BF16
+// normalization boundary, absmax and round-to-nearest path as the production
+// signed-A8 kernel above. Only the final byte layout differs.
 template <int Threads, typename WeightT>
 __global__ void rmsnorm_quantize_dual_int4_single_read_kernel(
     const __nv_bfloat16* input, const WeightT* weight,
@@ -456,9 +456,9 @@ __global__ void rmsnorm_quantize_dual_int4_single_read_kernel(
     cached[column] = normalized;
     local_max = fmaxf(local_max, fabsf(__bfloat162float(normalized)));
   }
-   
-   
-   
+  // Max is order independent. Match the exact production signed-A8 path's
+  // two-level warp-shuffle reduction instead of paying log2(Threads) full
+  // CTA barriers solely because the output carrier has two INT4 planes.
   const float block_max =
       block_absmax_shuffle<Threads>(local_max, reductions);
   const float scale = __fdividef(
@@ -683,14 +683,14 @@ __global__ void adarms_quantize_flow_k1024_a4_register_kernel(
     float* quant_scale, std::uint8_t* packed, float epsilon,
     const std::uint8_t* gate_up_weight = nullptr,
     std::int64_t gate_up_weight_bytes = 0) {
-   
-   
-   
-   
-   
-   
-   
-   
+  // Fixed pi0.5 Flow shape: M=10, K=1024, A4. Each thread owns one or two
+  // adjacent BF16 pairs that become packed INT4 bytes. Keeping these pairs in
+  // registers removes the shared row store/read and its initial CTA barrier.
+  // The 256-thread specialization halves the number of resident warps versus
+  // the original 512-thread kernel while preserving the exact row-wide
+  // absmax, scale and RN quantization definition.
+  // The first 64 threads independently reproduce ATen's exact vec4 RMS tree;
+  // those reads are L2-resident and preserve the frozen QDQ definition.
   constexpr int Columns = 1024;
   constexpr int PackedColumns = Columns / 2;
   constexpr int PairsPerThread = PackedColumns / Threads;
@@ -715,11 +715,11 @@ __global__ void adarms_quantize_flow_k1024_a4_register_kernel(
 
   float sum = 0.0f;
   if constexpr (CachedRms) {
-     
-     
-     
-     
-     
+    // Performance Oracle: every input element is already resident in one
+    // thread's register pair.  Reduce those cached values instead of issuing
+    // the second full-row read required by the exact ATen vec4 tree.  The RMS
+    // formula, FP32 operations, affine BF16 boundary, absmax and INT4 RN
+    // quantization remain unchanged; only the associative sum tree differs.
 #pragma unroll
     for (int pair = 0; pair < PairsPerThread; ++pair) {
       const float low = __bfloat162float(input_low[pair]);
@@ -853,12 +853,12 @@ __global__ void adarms_quantize_flow_k1024_a4_register_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Exact fixed Prefix RMSNorm-A8 specialization.  M=544/K=2048 assigns four
+// adjacent model-visible BF16 values to each of 512 threads.  They remain in
+// registers across the exact ATen RMS reduction and the absmax reduction, so
+// the kernel avoids materializing and rereading a 4 KiB shared row.  The
+// first warp intentionally rereads the L2-resident input to reproduce ATen's
+// frozen 32-lane vec4 summation tree without changing the QDQ definition.
 template <typename WeightT>
 __global__ void rmsnorm_quantize_prefix_k2048_a8_register_kernel(
     const __nv_bfloat16* input, const WeightT* weight,
@@ -877,10 +877,10 @@ __global__ void rmsnorm_quantize_prefix_k2048_a8_register_kernel(
     input_values[item] = input[row_offset + first + item];
   }
   __shared__ float reductions[Threads];
-   
-   
-   
-   
+  // Do not alias the inverse with reductions[0].  Warp 0 may reach the
+  // subsequent absmax reduction and overwrite reductions[0] before a
+  // lagging warp has loaded the inverse, which makes graph replay rarely
+  // nondeterministic even though one-shot operator comparisons pass.
   __shared__ float inverse_shared;
 
   float values[ValuesPerThread] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -951,15 +951,15 @@ __global__ void rmsnorm_quantize_prefix_k2048_a8_register_kernel(
       qinput + row_offset)[threadIdx.x] = output_bits;
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Exact fixed Prefix RMSNorm dual-INT4 specialization.  This is the same
+// M544/K2048 register-resident computation as the signed-A8 kernel above;
+// only the final lossless carrier changes from one signed byte per value to
+//
+//   q = low_u4(q) + 16 * high_s4(q).
+//
+// Four adjacent normalized BF16 values stay in registers.  Each thread packs
+// them into two adjacent bytes in each plane, avoiding the 4 KiB shared row
+// and its extra readback in the generic dual-plane producer.
 template <typename WeightT>
 __global__ void rmsnorm_quantize_prefix_k2048_dual_int4_register_kernel(
     const __nv_bfloat16* input, const WeightT* weight,
@@ -1197,13 +1197,13 @@ __global__ void adarms_smooth_bf16_single_read_exact_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Exact fixed-M10 Flow producer. It preserves the AdaRMS BF16 affine and
+// smoothing boundaries, then consumes the smoothed values immediately as the
+// A operand of QuantVLA's first 32x32 rotation. A row is split into independent
+// 16-block R1 groups so the tiny M=10 launch can occupy 20/40 SMs instead of
+// only ten. Each group CTA deliberately recomputes the same ATen-exact RMS
+// tree; the extra L2-resident reads are cheaper than serializing two/four R1
+// groups in one CTA, and no model-visible reduction or BF16 boundary changes.
 template <typename ParamT, bool PermuteOutput,
           int BlocksPerCta = kAdaRmsR1BlocksPerCta,
           int Threads = kAdaRmsR1Threads>
@@ -1313,11 +1313,11 @@ __global__ void adarms_smooth_rotate32_bf16_single_read_exact_kernel(
 #endif
 }
 
- 
- 
- 
- 
- 
+// Exact fixed-M10/K1024 QuantVLA producer.  One CTA owns a token for both
+// 32x32 rotations, retaining the permuted BF16 R1 boundary in shared memory
+// and the BF16 R2 boundary until the row scale is known.  This is deliberately
+// specialized: it removes one global intermediate and one graph node while
+// preserving AdaRMS, R1, R2, power-of-two scale, and signed-A4 rounding.
 template <typename ParamT, int ThreadsFused, int R1GroupsFused,
           bool WarpPrivateTiles>
 __global__ void adarms_smooth_r1_permute_r2_quantize_int4_k1024_kernel(
@@ -1367,9 +1367,9 @@ __global__ void adarms_smooth_r1_permute_r2_quantize_int4_k1024_kernel(
   if (threadIdx.x == 0) inverse_rms[row] = inverse;
   __syncthreads();
 
-   
-   
-   
+  // R1: four independent warp groups each cover eight 32-wide feature
+  // blocks.  The inactive WMMA rows are explicit zeros, matching the exact
+  // BlocksPerCta=8 producer while exposing all eight Tensor Core warps.
   if (warp_group < kR1Groups) {
     const int feature_group = warp_group * kR1BlocksPerGroup;
     const int barrier = warp_group + 1;
@@ -1452,7 +1452,7 @@ __global__ void adarms_smooth_r1_permute_r2_quantize_int4_k1024_kernel(
   __syncthreads();
 
   float local_max = 0.0f;
-   
+  // R2 consumes the explicitly rounded, permuted R1 values above.
   if (warp_group < kR2Groups) {
     const int feature_group = warp_group * kDuQuantTile;
     const int barrier = warp_group + 1;
@@ -1558,10 +1558,10 @@ __global__ void adarms_smooth_r1_permute_r2_quantize_int4_k1024_kernel(
 #endif
 }
 
- 
- 
- 
- 
+// Prefix counterpart of the exact AdaRMS/R1 producer above. Prefix already
+// exposes hundreds of token rows, so one CTA owns a row, computes ATen's RMS
+// tree once, and walks the four 16-block R1 groups in sequence. This avoids
+// the Flow-specialized strategy of redundantly recomputing RMS per group.
 template <typename WeightT, int BlocksPerCta = 16, int Threads = 64>
 __global__ void rmsnorm_smooth_rotate32_bf16_single_read_exact_kernel(
     const __nv_bfloat16* input, const WeightT* weight,
@@ -1878,7 +1878,7 @@ void check_adarms_common(const torch::Tensor& input,
   TORCH_CHECK(epsilon > 0.0, "AdaRMS epsilon must be positive");
 }
 
-}   
+}  // namespace
 
 void rms_inverse_out_cuda(
     torch::Tensor input, double epsilon, torch::Tensor inverse_rms) {
@@ -1893,9 +1893,9 @@ void rms_inverse_out_cuda(
                   input.size(1) % 4 == 0,
               "invalid RMS inverse shape, dtype, device, or epsilon");
   c10::cuda::CUDAGuard guard(input.device());
-   
-   
-   
+  // The exact ATen launch topology is 64x8 for the 10x1024 flow shape and
+  // 32x16 for the 968x2048 prefix shape. The former performs an inter-warp
+  // shared-memory combine before the final warp shuffle reduction.
   const int outputs_per_block = input.size(1) == 1024 ? 8 : 16;
   const int reduction_threads = input.size(1) == 1024 ? 64 : 32;
   const int blocks =
@@ -2614,9 +2614,9 @@ void rmsnorm_smooth_rotate32_bf16_out_cuda(
   c10::cuda::CUDAGuard guard(input.device());
   const auto stream = c10::cuda::getCurrentCUDAStream();
   constexpr int kBlocksPerCta = 16;
-   
-   
-   
+  // Two warps are sufficient for each 16x32 R1 tile and ATen's K2048 RMS
+  // tree uses only one warp. More threads remain idle across four WMMA
+  // groups and make every exact CTA barrier more expensive.
   constexpr int kLaunchThreads = 64;
   const int grid = static_cast<int>(input.size(0));
   const auto* input_pointer = reinterpret_cast<const __nv_bfloat16*>(
@@ -2996,11 +2996,11 @@ void adarms_bf16_out_cuda(
         reinterpret_cast<__nv_bfloat16*>(output.data_ptr<at::BFloat16>()),
         input.size(1), static_cast<float>(epsilon));
   } else {
-     
-     
-     
-     
-     
+    // Cached pi0.5 Flow modulation is FP32.  The frozen K1024/K2048 shapes
+    // are affine-throughput limited after the ATen-exact 64/32-thread RMS
+    // tree.  All 1024 threads share that unchanged reduction, then shorten
+    // the remaining load/affine/store tail while preserving every BF16
+    // rounding operation.
     adarms_bf16_single_read_exact_kernel<float, 1024><<<
         input.size(0), 1024, 0, c10::cuda::getCurrentCUDAStream()>>>(
         reinterpret_cast<const __nv_bfloat16*>(

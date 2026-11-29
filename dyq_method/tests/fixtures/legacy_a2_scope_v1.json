@@ -1,0 +1,60 @@
+{
+  "schema": "dyq-quantvla-runtime-scope-v1",
+  "status": "frozen production rollback; 2026-08-14",
+  "checkpoint_family": "pi0.5-LIBERO QuantVLA quant-only W4",
+  "a2": {
+    "prefix_layers": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "module_scope": "prefix Gate/Up only",
+    "flow_layers": [],
+    "flow_iterations": [],
+    "physical_kernel": "stable SM80 sparse M32 carrier",
+    "fallback": "all non-eligible A2-requested modules execute A4"
+  },
+  "flow_weight_scope": {
+    "bf16_bypass_layers": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16],
+    "promoted_w4_layers": [],
+    "rejected_candidate_promoted_w4_layers": [3, 4, 6, 7]
+  },
+  "executable_plans": ["P2F4", "P4F4", "P8F4", "P8F8"],
+  "forbidden_plans": ["P2F2", "P4F2", "P8F2"],
+  "controller_profile": "runs/dyq_method_quantvla_a2_v1/calibration/profile_quantvla_a2_all_sparse_v1.json",
+  "controller": {
+    "motion_budget_scale": 1.0,
+    "transition_action_correction": false,
+    "rotation_debt_rms_threshold": 0.04
+  },
+  "evidence": {
+    "original_real_libero_a2_speed": "dyq_runtime/docs/W4A2_IMPLEMENTATION_STATUS_20260811.md",
+    "formal_500_episode_result": "runs/dyq_method_quantvla_a2_v1/formal_libero10_500_v1/formal_paired_analysis_v1.json",
+    "flow_scope_rejection": "runs/dyq_method_quantvla_flow_scope4_heldout_v2/RESULT.md",
+    "flow_a2_kernel_rejection": "runs/dyq_method_quantvla_flow_a2_kernel_v2/RESULT.md",
+    "current_server_a2_recheck": "runs/dyq_method_quantvla_rollback_v1/current_server_prefix_a2_paired20.json",
+    "transition_and_budget_pilot": "runs/dyq_method_quantvla_transition_compensation_v1/RESULT.md"
+  },
+  "invariants": [
+    "A2 never executes in the ten-step Flow loop",
+    "the experimental physical-M16 Flow A2 kernel is diagnostic-only and is not called by the production adapter",
+    "Flow layers 3,4,6,7 remain BF16 bypass modules",
+    "one resident canonical W4 bitstream is shared by A2/A4/A8",
+    "the production controller never overwrites the current action chunk with a cached high-precision tail"
+  ]
+}

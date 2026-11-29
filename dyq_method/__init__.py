@@ -1,3 +1,20 @@
-from .controller import ActivationConfiguration, DyQVLAConfig, DyQVLAController, response_sensitivity
-from .dyq_vla import load_dyq_vla_config
-__all__ = ['ActivationConfiguration', 'DyQVLAConfig', 'DyQVLAController', 'response_sensitivity', 'load_dyq_vla_config']
+"""Production-facing DyQ-VLA controller components.
+
+Legacy exploratory selectors remain under :mod:`analysis2`.  This package
+contains the single compact controller that combines the two frozen analysis
+findings without task IDs, trajectory banks, or extra policy forwards.
+"""
+
+from dyq_method.controller import (
+    DirectionalPlanProfile,
+    DyQController,
+    DyQControllerConfig,
+    load_controller_config,
+)
+
+__all__ = [
+    "DirectionalPlanProfile",
+    "DyQController",
+    "DyQControllerConfig",
+    "load_controller_config",
+]

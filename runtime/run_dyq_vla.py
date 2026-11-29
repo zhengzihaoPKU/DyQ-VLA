@@ -1,57 +1,94 @@
+"""Run DyQ-VLA or a fixed-precision control in LIBERO."""
+
 from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 import time
-import numpy as np
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from analysis1.constants import MAX_STEPS, flow_noise
-from analysis1.protocol import DeterministicPolicyClient
-from dyq_method import load_dyq_vla_config
-from dyq_session import DyQVLASession
-from libero_execution import execute_chunk, make_environment, policy_observation
+import urllib.error
+import urllib.request
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from runtime.configuration import (
+    ROOT, SUITES, absolute_path, add_server_arguments, client_command,
+    environment, interpreter_path, load_configuration, server_command, validate_inputs,
+)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--profile', type=Path, required=True)
-    parser.add_argument('--host', default='127.0.0.1')
-    parser.add_argument('--port', type=int, default=8125)
-    parser.add_argument('--suite', choices=tuple(MAX_STEPS), required=True)
-    parser.add_argument('--task', type=int, required=True)
-    parser.add_argument('--initial-index', type=int, required=True)
-    parser.add_argument('--policy-seed', type=int, default=0)
-    parser.add_argument('--output', type=Path, required=True)
-    args = parser.parse_args()
-    config = load_dyq_vla_config(args.profile)
-    payload = json.loads(args.profile.read_text())
-    args.output.mkdir(parents=True, exist_ok=False)
-    environment, observation, prompt = make_environment(args.suite, args.task, args.initial_index)
-    rows, step, query, success = [], 0, 0, False
+def wait_for_server(process, host: str, port: int, timeout: float = 300.0) -> None:
+    if host in ("0.0.0.0", "::"):
+        host = "127.0.0.1" if host == "0.0.0.0" else "::1"
+    address = f"[{host}]" if ":" in host else host
+    url = f"http://{address}:{port}/healthz"
+    # The local readiness request must not be routed through an HTTP proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"DyQ-VLA server exited during startup ({process.returncode}); see server.log")
+        try:
+            with opener.open(url, timeout=1) as response:
+                if response.status == 200:
+                    return
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.5)
+    raise TimeoutError(f"DyQ-VLA server did not become ready within {timeout:g} seconds")
+
+
+def stop_server(process) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
     try:
-        with DeterministicPolicyClient(args.host, args.port, raw_shared_memory_transport=True) as client:
-            client.register_benchmark_client(egl_ready=True)
-            session = DyQVLASession(client, config, payload['runtime_id'], payload['rotation_projection_sha256'])
-            while step < MAX_STEPS[args.suite] and not success:
-                request = policy_observation(observation, prompt)
-                before = np.asarray(observation['robot0_eef_pos']).copy()
-                noise = flow_noise(args.suite, args.task, args.initial_index, query, args.policy_seed)
-                start = time.perf_counter_ns()
-                commands, info = session.infer(request, noise, before)
-                action_ready_ms = (time.perf_counter_ns() - start) / 1e6
-                observation, applied, success = execute_chunk(environment, observation, commands, remaining_steps=MAX_STEPS[args.suite] - step, h=config.h)
-                terminal = success or step + len(applied) >= MAX_STEPS[args.suite]
-                feedback = session.record_execution(observation['robot0_eef_pos'], applied, terminated=terminal)
-                timing = info['response']['runtime_timing_ms']
-                rows.append({'query_index': query, 'control_step': step, 'm_t': len(applied), 'b_t': info['selection']['b_t'], 'action_plan': info['action_plan'].tolist(), 'applied_actions': applied.tolist(), 'H_t': feedback['H_t'].tolist(), 's_hat_t_d': info['selection']['s_hat_t_d'].tolist(), 'r_previous_d': info['selection']['r_previous_d'].tolist(), 'alpha_t': info['compensation']['alpha_t'], 'position_before': before.tolist(), 'position_after': np.asarray(observation['robot0_eef_pos']).tolist(), 'model_inference_ms': timing['prefix_gpu_ms'] + timing['flow_gpu_ms'], 'action_ready_ms': action_ready_ms, 'terminated': terminal})
-                step += len(applied)
-                query += 1
-                print(json.dumps({'query': query, 'b_t': info['selection']['b_t'], 'm_t': len(applied), 'success': success}), flush=True)
-    finally:
-        environment.close()
-        (args.output / 'execution.json').write_text(json.dumps({'calibration_id': config.calibration_id, 'queries': rows, 'success': success, 'rollout_model_inference_ms': sum(r['model_inference_ms'] for r in rows)}, indent=2, allow_nan=False) + '\n')
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=10)
 
-if __name__ == '__main__':
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_server_arguments(parser)
+    parser.add_argument("--server-python", type=interpreter_path, default=Path(sys.executable))
+    parser.add_argument("--client-python", type=interpreter_path, required=True)
+    parser.add_argument("--output-root", type=absolute_path, required=True)
+    parser.add_argument("--mode", choices=("dynamic", "low", "high"), default="dynamic")
+    parser.add_argument("--suite", choices=SUITES, default="libero_10")
+    parser.add_argument("--task-ids", default="all")
+    parser.add_argument("--init-indices", default="0")
+    args = parser.parse_args(argv)
+    server = server_command(args, args.server_python)
+    client = client_command(args)
+    manifest = {
+        "method": "DyQ-VLA", "mode": args.mode, "configuration": load_configuration(),
+        "server_command": server, "client_command": client,
+    }
+    if args.dry_run:
+        print(json.dumps(manifest, indent=2))
+        return
+    for executable in (args.server_python, args.client_python):
+        if not executable.is_file():
+            raise FileNotFoundError(executable)
+    if args.output_root.exists():
+        raise FileExistsError(f"Refusing to overwrite {args.output_root}")
+    manifest["artifact_verification"] = validate_inputs(args)
+    args.output_root.mkdir(parents=True)
+    (args.output_root / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with (args.output_root / "server.log").open("x") as log:
+        log.write(json.dumps({"artifact_verification": manifest["artifact_verification"]}, sort_keys=True) + "\n")
+        log.flush()
+        process = subprocess.Popen(server, cwd=ROOT, env=environment(), stdout=log, stderr=subprocess.STDOUT)
+        try:
+            wait_for_server(process, args.host, args.port)
+            subprocess.run(client, cwd=ROOT, env=environment(), check=True)
+        finally:
+            stop_server(process)
+
+
+if __name__ == "__main__":
     main()

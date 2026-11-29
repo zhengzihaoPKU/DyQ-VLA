@@ -303,8 +303,8 @@ __device__ __forceinline__ void store_accumulator(
   for (int local = 0; local < 4; ++local) {
     const int row = row_base + ((local & 2) ? 8 : 0);
     const int column = column_base + ((local & 2) ? 0 : 0);
-     
-     
+    // PTX orders the four accumulators as (row, col:col+1), followed by
+    // (row+8, col:col+1).
     output[row * logical_n + column + (local & 1)] = accumulator[local];
   }
 }
@@ -395,8 +395,8 @@ __global__ void mma_native_w4a4_scaled_kernel(
   const int n8_count = logical_n / 8;
   int accumulator[kMmaM][kMmaN][4] = {};
 
-   
-   
+  // Predicated cp.async does not write invalid rows.  Zero both reusable A
+  // stages once so the final partial-M CTA has exact zero padding.
   for (int byte = thread; byte < 2 * kCtaM * kStageK / 2;
        byte += blockDim.x) {
     reinterpret_cast<std::uint8_t*>(shared_a)[byte] = 0;
@@ -599,8 +599,8 @@ __global__ void mma_native_w4a8_scaled_kernel(
       if (future < tile_count) {
         wait_async_prior<kStages - 2>();
       } else {
-         
-         
+        // The final one/two prefetched groups must be fully visible; a fixed
+        // wait_group<1> would not wait when only one group remains.
         wait_async_prior<0>();
       }
       __syncthreads();
@@ -703,9 +703,9 @@ __global__ void canonical_w4bf16_compact_m128n64k64_kernel(
           source, valid);
     }
 
-     
-     
-     
+    // Read canonical rows in contiguous K-word order and scatter only inside
+    // shared memory.  The resulting 2 KiB tile is the exact S4 MMA-register
+    // layout and is reused by both M64 warp rows.
     for (int source_word = thread; source_word < kTileN * (kMmaK / 8);
          source_word += blockDim.x) {
       const int local_n = source_word / (kMmaK / 8);
@@ -792,11 +792,11 @@ __global__ void canonical_w4bf16_compact_m128n64k64_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Small-M action-expert path.  A full M128 CTA wastes 7/8 of its tensor-core
+// work for the fixed LIBERO flow shapes (M=8/10).  Four warps instead share one
+// canonical W4 N64 tile and each produce an M16xN16 slice.  This keeps the exact
+// per-channel scale/FP32-accumulate/BF16-epilogue contract of the M128 kernel
+// while avoiding a second weight layout and any runtime repack.
 template <bool kIndependentQdq, int kAccumulatorGroups = 1>
 __global__ void canonical_w4bf16_compact_m16n64k64_kernel(
     const __nv_bfloat16* __restrict__ input,
@@ -819,8 +819,8 @@ __global__ void canonical_w4bf16_compact_m16n64k64_kernel(
   const int n_base = blockIdx.x * kTileN;
   float accumulator[kAccumulatorGroups][2][4] = {};
 
-   
-   
+  // Predicated cp.async does not touch the destination.  Zero both stages once
+  // so rows above logical_m are deterministic when M is 8 or 10.
   for (int element = thread; element < 2 * kTileM * kMmaK;
        element += blockDim.x) {
     reinterpret_cast<__nv_bfloat16*>(shared_a)[element] =
@@ -923,10 +923,10 @@ __global__ void canonical_w4bf16_compact_m16n64k64_kernel(
   }
 }
 
- 
- 
- 
- 
+// Exact-accumulation narrow-N variants.  One warp owns N8 or N16 while
+// preserving the identical K64/quarter MMA order for every output.  N8 raises
+// the frozen N=1024 flow grid from 64 to 128 CTAs, enough to cover all 108
+// A100 SMs without the rounding changes caused by padding or split-K.
 template <int kTileN, bool kIndependentQdq, int kAccumulatorGroups = 1>
 __global__ void canonical_w4bf16_compact_m16_narrow_k64_kernel(
     const __nv_bfloat16* __restrict__ input,
@@ -1213,7 +1213,7 @@ void check_weight(
               "invalid MMA-native logical K");
 }
 
-}   
+}  // namespace
 
 void mma_native_w4a4_m16_int32_out_cuda(
     torch::Tensor packed_input, torch::Tensor packed_weight,
@@ -1373,9 +1373,9 @@ void mma_native_w4a8_scaled_out_cuda(
     TORCH_CHECK(logical_n % 128 == 0,
                 "large-M MMA-native kernel requires N divisible by 128");
     const dim3 grid(logical_n / 128, (logical_m + 127) / 128);
-     
-     
-     
+    // A8 K=128 consumes the full 48 KiB static shared-memory budget and was
+    // 26% slower on the frozen prefix shapes.  Keep the independently timed
+    // K=64 stage while A4 benefits from K=128.
     mma_native_w4a8_scaled_kernel<128, 128, 64, 64, 64><<<
         grid, 128, 0, c10::cuda::getCurrentCUDAStream()>>>(
         input.data_ptr<std::int8_t>(), input_scale.data_ptr<float>(),
@@ -1438,9 +1438,9 @@ void mma_native_w4a8_scaled_variant_out_cuda(
         static_cast<int>(logical_m), static_cast<int>(logical_n),
         static_cast<int>(logical_k));
   } else if (variant == 1) {
-     
-     
-     
+    // Match the production CUTLASS M64xN128 / warp64x64 decomposition while
+    // retaining the MMA-native fragment bitstream.  This isolates the cost
+    // of the native mainloop from the prior M128 scheduling choice.
     const dim3 grid(logical_n / 128, (logical_m + 63) / 64);
     mma_native_w4a8_scaled_kernel<64, 128, 64, 64, 64><<<
         grid, 64, 0, stream>>>(

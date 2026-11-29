@@ -1,0 +1,56 @@
+{
+  "schema": "dyq-clean-controller-profile-v1",
+  "status": "frozen early-integration profile; requires cross-suite confirmation",
+  "reference_plan": [4, 4],
+  "profiles": [
+    {
+      "prefix_bits": 2,
+      "flow_bits": 4,
+      "latency_ms": 25.356684100000003,
+      "translation_error_q90": 0.7607724983101624,
+      "rotation_error_q90": 0.48222870799290646,
+      "safe_fallback": false
+    },
+    {
+      "prefix_bits": 4,
+      "flow_bits": 4,
+      "latency_ms": 25.7111,
+      "translation_error_q90": 0.7585062371437021,
+      "rotation_error_q90": 0.7001015796539388,
+      "safe_fallback": false
+    },
+    {
+      "prefix_bits": 8,
+      "flow_bits": 8,
+      "latency_ms": 28.75212527857102,
+      "translation_error_q90": 0.0,
+      "rotation_error_q90": 0.0,
+      "safe_fallback": true
+    }
+  ],
+  "constants": {
+    "translation_deficit_threshold": 0.25,
+    "angular_acceleration_threshold": 0.02,
+    "rotation_retention": 0.967,
+    "repay_rotation_debt": true,
+    "correct_transition_translation": true
+  },
+  "calibration": {
+    "requests": 257,
+    "suite": "LIBERO-Spatial",
+    "reference_output": "same-observation P8F4 frozen action",
+    "same_input_and_flow_noise": true,
+    "all_gpu_audits_clean": true,
+    "p2_source": "runs/dyq_method_clean_v1/calibration/p2f4_vs_p8f4_directional_257.json",
+    "p2_source_sha256": "36ec9a23f847a85756d8ed64349d5ba11ddd1ff48fd3d8bb7b68625ecff7710d",
+    "p4_source": "runs/dyq_method_clean_v1/calibration/p4f4_vs_p8f4_directional_257.json",
+    "p4_source_sha256": "5111bf771fb4803cfd8a9fe22645ba5f18c5fe8d666cb5151cbf3e688c508b9d"
+  },
+  "forbidden_runtime_inputs": [
+    "task_id",
+    "trajectory_or_reference_bank",
+    "progress",
+    "failure_outcome",
+    "same_step_second_model_forward"
+  ]
+}

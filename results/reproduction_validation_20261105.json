@@ -1,0 +1,519 @@
+{
+  "validation": "dyq-reproduction-validation-v1",
+  "date": "2026-11-05",
+  "status": "completed",
+  "environment": {
+    "gpu": "NVIDIA A100-PCIE-40GB",
+    "cuda_toolkit": "12.6",
+    "policy_python": "3.11.15",
+    "libero_python": "3.8.20",
+    "torch": "2.7.1+cu126",
+    "reused_existing_dependency_environments": true,
+    "reused_existing_public_checkpoint": true,
+    "reused_graph_capture_reference_from_20261104_first_run": true,
+    "reused_existing_quantized_weights": false,
+    "reused_existing_native_extension": false,
+    "pinned_dependency_trees_match_shipped_patches": true,
+    "fresh_environment_validation_record": "results/first_run_validation_20261104.json"
+  },
+  "weight_reconstruction": {
+    "entrypoint": "tools/pack_weights.py",
+    "checkpoint_sha256": "08450241da9ca30cc177810f602c4f45cb57560c69b3db58823eaa29b110ca1d",
+    "weight_sha256": "8345ea3ee180455364be9069a309c35a38e7111a35718eed7b9fb0523565c878",
+    "transform_sha256": "37561a7310a2571bb71f41bf2ba1c0a31fb95e07b65725d4c1a094ce642a9a8c",
+    "rotation_projection_bank_sha256": "feb5fb8629befeea8ffdb119a82deb849b976dab349a265ae988c80d20adeffd",
+    "block_size": 32,
+    "weight_scale_constraint": "power_of_two",
+    "activation_scale_constraint": "nearest_power_of_two",
+    "transform_groups": 72,
+    "packed_modules": 108,
+    "matches_original_frozen_binary": true,
+    "elapsed_seconds": 78.72,
+    "measured_controller_profile_sha256": "3cd0f0d88c85700e3f805f997799148e415efcd2fb5bf8a9b59097e38ae6b85c"
+  },
+  "native_build": {
+    "exit_code": 0,
+    "elapsed_seconds": 451.15
+  },
+  "automated_tests": {
+    "targets": [
+      "dyq_method/tests",
+      "dyq_runtime/tests",
+      "tests"
+    ],
+    "final_cpu": {
+      "passed": 208,
+      "skipped": 313,
+      "seconds": 12.95,
+      "summary": "208 passed, 313 skipped in 12.95s"
+    },
+    "gpu_enabled_suite": {
+      "passed": 516,
+      "seconds": 18.06,
+      "summary": "516 passed in 18.06s"
+    },
+    "gpu_enabled_suite_boundary": "Completed before five additional CPU-only projection-bank guard tests; the final CPU run includes those tests. Runtime core code was unchanged.",
+    "additional_fused_unfused_residual_tests": {
+      "passed": 2,
+      "summary": "2 passed in 1.80s"
+    }
+  },
+  "same_input_comparison": {
+    "oracle": "Reference DyQ-VLA runtime",
+    "public_entry_server_configuration": "runtime/configs/dyq_vla_runtime.json",
+    "observations_by_suite": {
+      "libero_10": 40,
+      "libero_goal": 40,
+      "libero_object": 40,
+      "libero_spatial": 40
+    },
+    "input_archive_sha256": "6f2699789a0d3f3fadc46d66ef6f020923eb2d9f0c227ca859bd38c0a45df855",
+    "shared_observations_and_noise": true,
+    "new_rollouts": false,
+    "observations": 160,
+    "requests": 320,
+    "plans": [
+      [
+        4,
+        4
+      ],
+      [
+        8,
+        4
+      ]
+    ],
+    "results": {
+      "actions": {
+        "shape": [
+          160,
+          2,
+          10,
+          7
+        ],
+        "equal": true,
+        "max_abs_error": 0.0,
+        "finite": true
+      },
+      "chunks": {
+        "shape": [
+          160,
+          2,
+          5,
+          3
+        ],
+        "equal": true,
+        "max_abs_error": 0.0,
+        "finite": true
+      },
+      "residuals": {
+        "shape": [
+          160,
+          2,
+          3
+        ],
+        "equal": false,
+        "max_abs_error": 1.4901161193847656e-08,
+        "finite": true
+      }
+    },
+    "passed": true
+  },
+  "public_closed_loop": {
+    "dynamic": {
+      "suite": "libero_10",
+      "task_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "init_indices": [
+        0
+      ],
+      "successes": 9,
+      "episodes": 10,
+      "plan_counts": {
+        "low": 161,
+        "high": 367
+      },
+      "gpu_audit_all_clean": true,
+      "launcher_exit_code": 0,
+      "launcher_elapsed_seconds": 163.34,
+      "flow_steps": 10,
+      "replan_steps": 5,
+      "action_compensation": true,
+      "episode_results": [
+        {
+          "task_id": 0,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 259,
+          "replans": 52,
+          "plan_counts": {
+            "low": 19,
+            "high": 33
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_00/init_00_dyq_vla_dynamic.h5",
+          "sha256": "c3d04956d798daeae844516fb49acff54d96d55c6b0414d7d9c14d0056b9dbea"
+        },
+        {
+          "task_id": 1,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 261,
+          "replans": 53,
+          "plan_counts": {
+            "low": 13,
+            "high": 40
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_01/init_00_dyq_vla_dynamic.h5",
+          "sha256": "b0ea66774dfcd95ea2facbe1bac7b7d3c8e7d2b9b94b7013f8e41886ab4652d8"
+        },
+        {
+          "task_id": 2,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 230,
+          "replans": 46,
+          "plan_counts": {
+            "low": 13,
+            "high": 33
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_02/init_00_dyq_vla_dynamic.h5",
+          "sha256": "25b7d97a2732ae7136d0e96eb47fa94d2a9a20149903d0f2736a24905c9ce081"
+        },
+        {
+          "task_id": 3,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 219,
+          "replans": 44,
+          "plan_counts": {
+            "low": 12,
+            "high": 32
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_03/init_00_dyq_vla_dynamic.h5",
+          "sha256": "ea2c1b9f0fa6d73f62c293c16d6bf069793e0b8b41d2e5bc462f7d9cab40239e"
+        },
+        {
+          "task_id": 4,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 228,
+          "replans": 46,
+          "plan_counts": {
+            "low": 19,
+            "high": 27
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_04/init_00_dyq_vla_dynamic.h5",
+          "sha256": "d2af596fc55988fef4698d49ecac37c4e205dfd415748e501b076cd496909ea6"
+        },
+        {
+          "task_id": 5,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 165,
+          "replans": 33,
+          "plan_counts": {
+            "low": 17,
+            "high": 16
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_05/init_00_dyq_vla_dynamic.h5",
+          "sha256": "152a5c93c7b3b67999188752a6337e8308b98b0d2ac6d0ed5dcf1d550735f54a"
+        },
+        {
+          "task_id": 6,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 211,
+          "replans": 43,
+          "plan_counts": {
+            "low": 16,
+            "high": 27
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_06/init_00_dyq_vla_dynamic.h5",
+          "sha256": "c8cf300b297aecbcc3bcd9f11ff4a6a6701b6dbb475619164f0b51d19837a5fa"
+        },
+        {
+          "task_id": 7,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 276,
+          "replans": 56,
+          "plan_counts": {
+            "low": 13,
+            "high": 43
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_07/init_00_dyq_vla_dynamic.h5",
+          "sha256": "bcb6959dd48be69d219746cee30e7b76dbfb7cb97499d9e9e414c0f6d2a703bd"
+        },
+        {
+          "task_id": 8,
+          "init_index": 0,
+          "success": false,
+          "control_steps": 520,
+          "replans": 104,
+          "plan_counts": {
+            "low": 27,
+            "high": 77
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_08/init_00_dyq_vla_dynamic.h5",
+          "sha256": "2a3dcc6cb69dd0d53bf83602f82375a41b1880565b58ebdbf2c98fde2a30561a"
+        },
+        {
+          "task_id": 9,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 251,
+          "replans": 51,
+          "plan_counts": {
+            "low": 12,
+            "high": 39
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_dynamic/episodes/libero_10/task_09/init_00_dyq_vla_dynamic.h5",
+          "sha256": "2b72c595da497f77141d1b2a9a3fa05235ca3f81366ed157046dbb2d768febfb"
+        }
+      ]
+    },
+    "low": {
+      "suite": "libero_10",
+      "task_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "init_indices": [
+        0
+      ],
+      "successes": 10,
+      "episodes": 10,
+      "plan_counts": {
+        "low": 513,
+        "high": 0
+      },
+      "gpu_audit_all_clean": true,
+      "launcher_exit_code": 0,
+      "launcher_elapsed_seconds": 153.98,
+      "flow_steps": 10,
+      "replan_steps": 5,
+      "action_compensation": false,
+      "episode_results": [
+        {
+          "task_id": 0,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 254,
+          "replans": 51,
+          "plan_counts": {
+            "low": 51,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_00/init_00_dyq_vla_low.h5",
+          "sha256": "2638690dd229f7e344b9e4b4efb1c813e4c466d5a3ac74bc01bd690044c35eb7"
+        },
+        {
+          "task_id": 1,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 244,
+          "replans": 49,
+          "plan_counts": {
+            "low": 49,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_01/init_00_dyq_vla_low.h5",
+          "sha256": "d8e79a707feb7f7b693fd107ccdf84b76497e196c866ee2c4dc151b174cc93c8"
+        },
+        {
+          "task_id": 2,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 228,
+          "replans": 46,
+          "plan_counts": {
+            "low": 46,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_02/init_00_dyq_vla_low.h5",
+          "sha256": "b20db91d6bf5b6ee419b478c97475f2cec171018221f53cb51df2d0365a7da1b"
+        },
+        {
+          "task_id": 3,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 224,
+          "replans": 45,
+          "plan_counts": {
+            "low": 45,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_03/init_00_dyq_vla_low.h5",
+          "sha256": "bb7641203219c3582a9d26b405c9bab249bad7f25d26c138c7936a4cb954a339"
+        },
+        {
+          "task_id": 4,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 237,
+          "replans": 48,
+          "plan_counts": {
+            "low": 48,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_04/init_00_dyq_vla_low.h5",
+          "sha256": "312165b537d43a89b111dd9677cb33e884fe2bb2f169bec08e892b3cb22584e7"
+        },
+        {
+          "task_id": 5,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 167,
+          "replans": 34,
+          "plan_counts": {
+            "low": 34,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_05/init_00_dyq_vla_low.h5",
+          "sha256": "5c5c9739fb63603bc4455eb60a0ea3551511173b6ae865606a2f91b329dd1a76"
+        },
+        {
+          "task_id": 6,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 205,
+          "replans": 41,
+          "plan_counts": {
+            "low": 41,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_06/init_00_dyq_vla_low.h5",
+          "sha256": "a4e828d06df5e5cc3c41e79b0033c634a55e8526235c68996d0494025dcaf60d"
+        },
+        {
+          "task_id": 7,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 245,
+          "replans": 49,
+          "plan_counts": {
+            "low": 49,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_07/init_00_dyq_vla_low.h5",
+          "sha256": "a2bb43da07ce3eb52c5ec955183a6c5754fd5d0cc6399941672843f4d3c82548"
+        },
+        {
+          "task_id": 8,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 492,
+          "replans": 99,
+          "plan_counts": {
+            "low": 99,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_08/init_00_dyq_vla_low.h5",
+          "sha256": "dd68ac967bfb18c27810b615c6e3cf118fe46b6ca6e023eff3c8618acd7ba929"
+        },
+        {
+          "task_id": 9,
+          "init_index": 0,
+          "success": true,
+          "control_steps": 254,
+          "replans": 51,
+          "plan_counts": {
+            "low": 51,
+            "high": 0
+          },
+          "gpu_audit_all_clean": true,
+          "file": "closed_loop_low/episodes/libero_10/task_09/init_00_dyq_vla_low.h5",
+          "sha256": "c94bb8e5cc7f49f1089e8c48f04c64c40e60690335a8eb70e3b71a573e59ba0d"
+        }
+      ]
+    }
+  },
+  "source_portability": {
+    "clean_candidate_snapshot": true,
+    "excluded_deleted_paths_symlink_ancestors_ignored_dependencies_and_native_binaries": true,
+    "missing_local_imports": [],
+    "dry_run_python": "/usr/bin/python3 -I -S with an empty package environment",
+    "dry_run_entrypoints": [
+      "runtime/serve_dyq_vla.py",
+      "runtime/run_dyq_vla.py",
+      "tools/pack_weights.py"
+    ],
+    "all_dry_runs_passed_without_weights_or_dependencies": true
+  },
+  "scope": {
+    "weights": "frozen DuQuant W4 MLP archive",
+    "low_prefix_a4_modules": "gate_up",
+    "low_prefix_a4_layers": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "other_low_prefix_activation_bits": 8,
+    "high_prefix_activation_bits": 8,
+    "packed_flow_activation_bits": 4,
+    "flow_bf16_bypass_layers": [
+      0,
+      1,
+      3,
+      4,
+      6,
+      7,
+      9,
+      10,
+      12,
+      13,
+      15,
+      16
+    ],
+    "vision_and_attention_dtype": "bfloat16"
+  },
+  "evidence": {
+    "raw_logs_and_episodes_tracked_in_git": false
+  },
+  "limitations": [
+    "This run reused installed dependencies and the public checkpoint. The separate 2026-11-04 record covers fresh dependency environments and public downloads.",
+    "The closed-loop check covers one initial state for each of ten LIBERO-10 tasks per mode, not the full 500-pair benchmark or all four suites.",
+    "Fixed low uses selective Prefix A4 and original Flow BF16 bypass; it is not a uniform all-layer A4 result.",
+    "No official JAX baseline or formal latency benchmark was rerun.",
+    "Frozen calibration was reused rather than refitted."
+  ]
+}

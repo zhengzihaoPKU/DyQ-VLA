@@ -24,8 +24,8 @@ struct OutputView {
   void* actions{nullptr};
 };
 
- 
- 
+// The implementation owns one packed W4 allocation and all static workspaces.
+// infer() performs no allocation, repacking, or JIT compilation.
 class Runtime {
  public:
   virtual ~Runtime() = default;
@@ -33,4 +33,4 @@ class Runtime {
                      OutputView output, cudaStream_t stream) = 0;
 };
 
-}   
+}  // namespace dyq

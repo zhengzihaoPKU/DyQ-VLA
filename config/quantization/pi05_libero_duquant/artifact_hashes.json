@@ -1,0 +1,27 @@
+{
+  "checkpoint_fingerprint": {
+    "excluded_value_tensors": [
+      "paligemma_with_expert.gemma_expert.lm_head.weight"
+    ],
+    "schema": "dyq-pi05-inference-tensors-v1",
+    "sha256": "11ba5444c58a8f59f69110027d0433b03f261eaed55d63d7f4d8b679872bf1b0"
+  },
+  "checkpoint_sha256": "08450241da9ca30cc177810f602c4f45cb57560c69b3db58823eaa29b110ca1d",
+  "expected_w4_pack_sha256": "8345ea3ee180455364be9069a309c35a38e7111a35718eed7b9fb0523565c878",
+  "files": {
+    "quantvla_quant_only.transforms.safetensors": "37561a7310a2571bb71f41bf2ba1c0a31fb95e07b65725d4c1a094ce642a9a8c",
+    "rotation_projection_bank.npz": "feb5fb8629befeea8ffdb119a82deb849b976dab349a265ae988c80d20adeffd",
+    "transform_manifest.json": "ba306ed4179afe4fcfa4ac08d6045aa906aa7ac38ed68e96a2ffc523f9c6a8ba"
+  },
+  "manifest_portability_changes": [
+    "Replaced machine-specific reference roots with relative provenance paths.",
+    "Removed calibration GPU preflight telemetry.",
+    "Added canonical tensor fingerprint, excluding only values of the unused randomly initialized expert language-model head."
+  ],
+  "numerical_transform_tensors_changed": false,
+  "packing_arguments": [
+    "--power-of-two-scales"
+  ],
+  "schema": "dyq-frozen-quantization-artifacts-v1",
+  "source_transform_manifest_sha256": "3a7f708c2dd45959b4e3909a96a028e3337a13d147a5ca1912ae648f57ac2600"
+}

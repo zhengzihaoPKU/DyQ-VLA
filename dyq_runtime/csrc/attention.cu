@@ -19,9 +19,9 @@ namespace {
 
 constexpr int kThreads = 256;
 
- 
- 
- 
+// Fuse SigLIP's three identical token-major -> head-major BF16 layout copies.
+// The Q/K/V GEMMs remain separate, preserving their exact cuBLAS reduction and
+// BF16 outputs; this kernel only moves the resulting bits with BF16x8 vectors.
 __global__ void siglip_qkv_transpose_bf16x8_kernel(
     const uint4* query, const uint4* key, const uint4* value,
     uint4* query_output, uint4* key_output, uint4* value_output,
@@ -79,11 +79,11 @@ __global__ void bf16_residual_bf16x8_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Exact fusion of the dynamic-cache concatenation followed by Gemma's
+// repeat_kv.  Both source tensors may be head-major non-contiguous views;
+// output is the same contiguous [B,Hq,P+S,D] tensor materialized by
+// torch.cat(..., dim=2) -> expand(..., groups, ...) -> reshape(...).
+// This is a pure BF16 bit copy: no arithmetic or rounding is introduced.
 __global__ void concat_repeat_kv_bf16_kernel(
     const __nv_bfloat16* prefix, const __nv_bfloat16* suffix,
     __nv_bfloat16* output, std::int64_t total, std::int64_t query_heads,
@@ -116,9 +116,9 @@ __global__ void concat_repeat_kv_bf16_kernel(
   }
 }
 
- 
- 
- 
+// Exact replacement for the two model-visible PyTorch operations:
+//   BF16 scaled = BF16(scores * scaling)
+//   FP32 biased = FP32(scaled) + FP32(mask)
 __global__ void attention_scale_mask_bf16_fp32_kernel(
     const __nv_bfloat16* scores, const float* mask, float* output,
     std::int64_t total, std::int64_t heads, std::int64_t rows_per_head,
@@ -245,9 +245,9 @@ __device__ __forceinline__ float warp_sum_reduce(float value) {
   return value;
 }
 
- 
- 
- 
+// Higher-parallelism candidate for K<=2048.  It preserves the model-visible
+// BF16 scale rounding and FP32 mask addition exactly; only the mathematically
+// associative softmax sum tree differs from ATen's warp-persistent reference.
 template <int ItemsPerThread>
 __global__ void attention_scale_mask_softmax_block_bf16_kernel(
     __nv_bfloat16* output, const __nv_bfloat16* scores, const float* mask,
@@ -396,12 +396,12 @@ __global__ void attention_scale_mask_softmax_exact_block_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Fixed pi0.5 flow shape candidate.  It deliberately preserves the exact
+// scalar BF16 scale rounding and the same lane-major ATen reduction tree as
+// attention_scale_mask_softmax_exact_block_bf16_kernel.  Only the independent
+// score/mask transforms, exponentials, and BF16 stores are mapped in adjacent
+// pairs so global-memory transactions and loop-control instructions are
+// reduced.  K=978 is even, hence every row is naturally BF16x2/FP32x2 aligned.
 template <int kElements, int kQueries, int kHeads, bool CompactMask,
           bool SkipMasked>
 __global__ void attention_scale_mask_softmax_exact_fixed_vec2_bf16_kernel(
@@ -459,9 +459,9 @@ __global__ void attention_scale_mask_softmax_exact_fixed_vec2_bf16_kernel(
        pair_index += blockDim.x) {
     const int column = pair_index * 2;
     if constexpr (SkipMasked) {
-       
-       
-       
+      // The restored pi0.5 cache contains large statically masked spans.
+      // exp(FLT_MIN-like mask - finite max) is exactly zero.  Avoiding those
+      // exponentials preserves the value and the lane-major reduction tree.
       values[column] = values[column] < -1.0e20f
           ? 0.0f
           : std::exp(values[column] - maximum);
@@ -508,22 +508,22 @@ __global__ void attention_scale_mask_softmax_exact_fixed_vec2_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Exact compact-cache Flow softmax.  The compact cache stores
+// [base+wrist:512, language:32, flow:10] as K=554.  The dense reference keeps
+// those values at [0,512), [768,800), and [968,978), respectively.  Merely
+// reducing the compact row changes which values are accumulated by each warp
+// lane and therefore changes FP32 rounding.  This kernel places compact
+// values into their original logical K=978 positions in shared memory,
+// executes the exact dense lane-major max/sum tree, and writes K=554 again.
+// The zero spans never touch global memory and never execute exp(), while the
+// observable BF16 probability is bitwise identical to gathering the dense
+// result.
 template <int CompactElements>
 __device__ __forceinline__ int compact_flow_column_to_dense(int column) {
   if (column < 512) return column;
-   
-   
-   
+  // K626 retains the dense residual-18/K32 Tensor Core tile boundaries.
+  // It keeps every mixed or nonzero tile and removes only eleven full-zero
+  // tiles: [0,530), [754,818), [946,978).
   if constexpr (CompactElements == 626) {
     if (column < 530) return column;
     if (column < 594) return column + 224;
@@ -645,12 +645,12 @@ attention_scale_mask_softmax_exact_compact_emulated978_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Production Flow boundary fusion for the tile-preserving K626 AV path.
+// The softmax still consumes all 978 dense score/mask positions and retains
+// the accepted lane-major max/sum tree.  It writes only the K626 positions
+// consumed by the following AV0 mainloop.  The otherwise separate K626 value
+// materialization is distributed across the same 80 CTAs, removing one
+// complete graph node without changing any model-visible BF16 value.
 template <bool PackStaticPrefix, bool SkipStaticMaskedScores>
 __global__ void
 attention_scale_mask_softmax_exact_dense978_to_tiled626_pack_value_bf16_kernel(
@@ -686,11 +686,11 @@ attention_scale_mask_softmax_exact_dense978_to_tiled626_pack_value_bf16_kernel(
   for (int pair_index = threadIdx.x; pair_index < kPairs;
        pair_index += blockDim.x) {
     const int column = pair_index * 2;
-     
-     
-     
-     
-     
+    // The restored pi0.5 Flow cache has immutable all-masked spans
+    // [512,768) and [800,968).  Their softmax values are exactly zero, so
+    // loading/scaling the corresponding QK scores and masks is pure waste.
+    // All boundaries are pair aligned; active pairs retain the identical
+    // BF16 scale rounding and FP32 mask addition used by production.
     const bool statically_active =
         column < 512 || (column >= 768 && column < 800) || column >= 968;
     if constexpr (SkipStaticMaskedScores) {
@@ -769,9 +769,9 @@ attention_scale_mask_softmax_exact_dense978_to_tiled626_pack_value_bf16_kernel(
         __float2bfloat16_rn(normalized);
   }
 
-   
-   
-   
+  // One uint4 carries eight adjacent BF16 feature values.  The logical
+  // global-thread index partitions the compact V tensor exactly once across
+  // all 80 softmax CTAs.
   constexpr int kValueVectorsPerRow = kWidth / 8;
   constexpr int kStaticCompactElements = 616;
   constexpr int kFirstCompactKey = PackStaticPrefix ? 0 : kStaticCompactElements;
@@ -793,9 +793,9 @@ attention_scale_mask_softmax_exact_dense978_to_tiled626_pack_value_bf16_kernel(
   }
 }
 
- 
- 
- 
+// Pack the immutable prefix half of the K626 AV operand once per layer and
+// request.  Only the final ten suffix rows need to be refreshed during each
+// denoising step.  This preserves the exact model-visible BF16 AV operand.
 __global__ void flow_value_compact_tiled626_prefix_bf16_kernel(
     __nv_bfloat16* compact_value, const __nv_bfloat16* value) {
   constexpr int kStaticCompactElements = 616;
@@ -816,13 +816,13 @@ __global__ void flow_value_compact_tiled626_prefix_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed pi0.5 flow fusion for the exact model-visible softmax followed by AV.
+// One CTA owns one [head, query] row.  It preserves the existing BF16 score
+// scaling, FP32 mask addition, ATen-order max/sum tree, and BF16 probability
+// store.  The probabilities stay in shared memory for AV, eliminating the
+// separate AV launch and its global probability read.  AV accumulation is a
+// scalar FP32 reference path; it is intentionally exposed as an opt-in
+// candidate until full-model QDQ and action-equivalence gates approve it.
 __global__ void attention_scale_mask_softmax_av_exact_flow_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
     const __nv_bfloat16* scores, const float* mask,
@@ -835,8 +835,8 @@ __global__ void attention_scale_mask_softmax_av_exact_flow_bf16_kernel(
   constexpr int kWidth = 256;
   constexpr int kPairs = kElements / 2;
   __shared__ float values[kElements];
-   
-   
+  // WMMA loads a full 16x16 A tile even though only row zero is retained.
+  // The tail padding keeps the final K tile and its unused rows in-bounds.
   __shared__ __align__(16) __nv_bfloat16 shared_probabilities[1280];
   __shared__ __align__(16) __nv_bfloat16 av_b[8][256];
   __shared__ __align__(16) float av_c[8][256];
@@ -869,8 +869,8 @@ __global__ void attention_scale_mask_softmax_av_exact_flow_bf16_kernel(
   }
   __syncthreads();
 
-   
-   
+  // Match attention_scale_mask_softmax_exact_fixed_vec2_bf16_kernel's
+  // lane-major reduction order exactly.
   if (threadIdx.x < 32) {
     const int lane = threadIdx.x;
     float maximum = lane < kElements
@@ -937,10 +937,10 @@ __global__ void attention_scale_mask_softmax_av_exact_flow_bf16_kernel(
   }
   __syncthreads();
 
-   
-   
-   
-   
+  // Eight warps cover two 16-column output tiles each.  Only WMMA row zero is
+  // model-visible; the other 15 rows intentionally carry don't-care values.
+  // This matches the M=16 padding already used by the accepted CUTLASS AV
+  // kernel while retaining the normalized probability row on chip.
   using namespace nvcuda;
   const int warp = threadIdx.x >> 5;
   const int lane = threadIdx.x & 31;
@@ -1011,11 +1011,11 @@ __global__ void attention_scale_mask_softmax_av_exact_flow_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// One CTA per [head, query], with one thread per AV output column.  Unlike the
+// WMMA prototype above, this performs no work for the 15 padded query rows.
+// V is read coalesced across the 256 threads and is expected to be served from
+// L2 across the ten query CTAs of one head.  The softmax path intentionally
+// retains the accepted lane-major reduction and BF16 probability boundary.
 __global__ void
 attention_scale_mask_softmax_av_exact_flow_query_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
@@ -1132,10 +1132,10 @@ attention_scale_mask_softmax_av_exact_flow_query_bf16_kernel(
   output[output_index] = __float2bfloat16_rn(accumulator);
 }
 
- 
- 
- 
- 
+// Second-generation fixed-shape Flow fusion.  One CTA owns all ten queries of
+// one GQA head, so every AV WMMA consumes ten useful rows instead of the single
+// useful row in the first candidate above.  The model-visible softmax keeps the
+// accepted BF16 scale rounding and lane-major FP32 reduction order exactly.
 __global__ void attention_scale_mask_softmax_av_exact_flow_head_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
     const __nv_bfloat16* scores, const float* mask,
@@ -1324,11 +1324,11 @@ __global__ void attention_scale_mask_softmax_av_exact_flow_head_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Third-generation exact Flow softmax->AV fusion.  Four CTAs split each
+// head's 256 output columns.  Compared with the one-CTA-per-head prototype,
+// this exposes 32 CTAs instead of 8 and keeps the ten softmax rows in warp
+// registers rather than a 40 KiB FP32 shared array.  Each AV MMA therefore
+// has ten useful rows while the static shared footprint remains below 48 KiB.
 __global__ void
 attention_scale_mask_softmax_av_exact_flow_grouped_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
@@ -1473,18 +1473,18 @@ attention_scale_mask_softmax_av_exact_flow_grouped_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Fourth-generation exact softmax -> AV candidate.  A cooperative grid
+// separates the two computations without returning to the graph scheduler:
+//
+//   1. 80 CTAs compute every [head, query] softmax exactly once.
+//   2. A grid barrier makes the BF16 probabilities globally visible.
+//   3. 128 CTAs cover [head, 16-column] AV tiles, distributing one useful
+//      Tensor Core warp per tile across all 108 SMs on A100.
+//
+// This avoids both failure modes of the earlier prototypes: the 8/32-CTA
+// variants under-filled the GPU, while the grouped variant recomputed each
+// head's softmax four times.  Global BF16 probabilities remain model-visible
+// so the production QDQ contract is unchanged at the fusion boundary.
 __global__ void
 attention_scale_mask_softmax_av_exact_flow_cooperative_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
@@ -1675,12 +1675,12 @@ attention_scale_mask_softmax_av_exact_flow_cooperative_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Cooperative softmax -> AV v2.  The first generation launched 128 one-warp
+// AV CTAs and made every CTA reload all ten probability rows.  This version
+// keeps the 80 exact one-row softmax CTAs, then remaps only the first 32 CTAs
+// to four 16-column AV tiles per block.  Consequently softmax is evaluated
+// once per [head,query] (unlike the grouped prototype), while AV exposes 32
+// blocks and amortizes one probability load across four Tensor Core warps.
 __global__ void
 attention_scale_mask_softmax_av_exact_flow_cooperative_grouped_bf16_kernel(
     __nv_bfloat16* probabilities, __nv_bfloat16* output,
@@ -1905,7 +1905,7 @@ __global__ void dual_suffix_cache_update_bf16x8_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void siglip_qkv_transpose_bf16_out_cuda(
     torch::Tensor query, torch::Tensor key, torch::Tensor value,
@@ -2003,7 +2003,7 @@ void bf16_residual_out_impl(
       projected.size(1) / 8);
   C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
-}   
+}  // namespace
 
 void bf16_residual_out_cuda(
     torch::Tensor projected, torch::Tensor residual, torch::Tensor output) {
@@ -3018,9 +3018,9 @@ void softmax_fp32_to_bf16_out_cuda(
   c10::cuda::CUDAGuard guard(input.device());
   const int elements = static_cast<int>(input.size(-1));
   const int batches = static_cast<int>(input.numel() / elements);
-   
-   
-   
+  // This is PyTorch's own persistent softmax kernel with output_t changed
+  // from FP32 to BF16. Reduction, exp, division, and launch topology remain
+  // identical; only the otherwise separate final cast is fused into store.
   dispatch_softmax_forward<float, at::BFloat16, float, false, false>(
       output.data_ptr<at::BFloat16>(), input.data_ptr<float>(), elements,
       elements, batches);

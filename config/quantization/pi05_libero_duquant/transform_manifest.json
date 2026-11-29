@@ -1,0 +1,4547 @@
+{
+  "calibration": {
+    "outcome_fields_accessed": false,
+    "reference_roots": [
+      "calibration_references/libero_spatial",
+      "calibration_references/libero_10"
+    ],
+    "request_count": 40,
+    "request_ids": [
+      "libero_10/task_00/init_00_policyseed_0.h5:8",
+      "libero_10/task_00/init_01_policyseed_0.h5:26",
+      "libero_10/task_01/init_00_policyseed_0.h5:8",
+      "libero_10/task_01/init_01_policyseed_0.h5:24",
+      "libero_10/task_02/init_00_policyseed_0.h5:6",
+      "libero_10/task_02/init_01_policyseed_0.h5:26",
+      "libero_10/task_03/init_00_policyseed_0.h5:6",
+      "libero_10/task_03/init_01_policyseed_0.h5:22",
+      "libero_10/task_04/init_00_policyseed_0.h5:7",
+      "libero_10/task_04/init_01_policyseed_0.h5:21",
+      "libero_10/task_05/init_00_policyseed_0.h5:5",
+      "libero_10/task_05/init_01_policyseed_0.h5:16",
+      "libero_10/task_06/init_00_policyseed_0.h5:7",
+      "libero_10/task_06/init_01_policyseed_0.h5:22",
+      "libero_10/task_07/init_00_policyseed_0.h5:7",
+      "libero_10/task_07/init_01_policyseed_0.h5:28",
+      "libero_10/task_08/init_00_policyseed_0.h5:13",
+      "libero_10/task_08/init_01_policyseed_0.h5:38",
+      "libero_10/task_09/init_00_policyseed_0.h5:8",
+      "libero_10/task_09/init_01_policyseed_0.h5:30",
+      "libero_spatial/task_00/init_01_policyseed_0.h5:3",
+      "libero_spatial/task_00/init_06_policyseed_0.h5:7",
+      "libero_spatial/task_01/init_04_policyseed_0.h5:3",
+      "libero_spatial/task_01/init_15_policyseed_0.h5:10",
+      "libero_spatial/task_02/init_00_policyseed_0.h5:4",
+      "libero_spatial/task_02/init_01_policyseed_0.h5:10",
+      "libero_spatial/task_03/init_05_policyseed_0.h5:2",
+      "libero_spatial/task_03/init_26_policyseed_0.h5:8",
+      "libero_spatial/task_04/init_00_policyseed_0.h5:3",
+      "libero_spatial/task_04/init_06_policyseed_0.h5:14",
+      "libero_spatial/task_05/init_11_policyseed_0.h5:3",
+      "libero_spatial/task_05/init_28_policyseed_0.h5:8",
+      "libero_spatial/task_06/init_02_policyseed_0.h5:3",
+      "libero_spatial/task_06/init_11_policyseed_0.h5:9",
+      "libero_spatial/task_07/init_04_policyseed_0.h5:3",
+      "libero_spatial/task_07/init_12_policyseed_0.h5:10",
+      "libero_spatial/task_08/init_19_policyseed_0.h5:3",
+      "libero_spatial/task_08/init_20_policyseed_0.h5:9",
+      "libero_spatial/task_09/init_00_policyseed_0.h5:5",
+      "libero_spatial/task_09/init_03_policyseed_0.h5:12"
+    ],
+    "row_capacity": 2048,
+    "rows_per_call": 64,
+    "selection_strategy": "suite_task_stratified_init_and_progress_v2",
+    "stratum_request_counts": {
+      "libero_10/task_00": 2,
+      "libero_10/task_01": 2,
+      "libero_10/task_02": 2,
+      "libero_10/task_03": 2,
+      "libero_10/task_04": 2,
+      "libero_10/task_05": 2,
+      "libero_10/task_06": 2,
+      "libero_10/task_07": 2,
+      "libero_10/task_08": 2,
+      "libero_10/task_09": 2,
+      "libero_spatial/task_00": 2,
+      "libero_spatial/task_01": 2,
+      "libero_spatial/task_02": 2,
+      "libero_spatial/task_03": 2,
+      "libero_spatial/task_04": 2,
+      "libero_spatial/task_05": 2,
+      "libero_spatial/task_06": 2,
+      "libero_spatial/task_07": 2,
+      "libero_spatial/task_08": 2,
+      "libero_spatial/task_09": 2
+    }
+  },
+  "checkpoint_fingerprint": {
+    "excluded_value_tensors": [
+      "paligemma_with_expert.gemma_expert.lm_head.weight"
+    ],
+    "schema": "dyq-pi05-inference-tensors-v1",
+    "sha256": "11ba5444c58a8f59f69110027d0433b03f261eaed55d63d7f4d8b679872bf1b0"
+  },
+  "checkpoint_sha256": "08450241da9ca30cc177810f602c4f45cb57560c69b3db58823eaa29b110ca1d",
+  "config": {
+    "attention_temperature_matching": false,
+    "block_size": 32,
+    "max_rotation_steps": 256,
+    "output_head_balancing": false,
+    "permutation_rounds": 1,
+    "quantization_method": "quantvla_quant_only_duquant",
+    "residual_calibration": false,
+    "runtime_compensation": false,
+    "smooth_alpha": 0.15,
+    "smooth_invariant_pair": "activation_div_scale__weight_mul_scale",
+    "weight_bits": 4
+  },
+  "duquant_reference_commit": "d56cfc6fe97c34c0eb100fec82fe439865905679",
+  "groups": {
+    "paligemma_with_expert.gemma_expert.model.layers.0.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.0.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.003984173271016629,
+            "4": 0.022059636972640403,
+            "8": 0.004375228375188218
+          },
+          "smooth_full": {
+            "16": 0.002189045333907832,
+            "4": 0.010727189126166608,
+            "8": 0.00221757702688563
+          },
+          "smooth_only": {
+            "16": 0.005329715382476839,
+            "4": 0.027722594743856608,
+            "8": 0.005949453435187126
+          },
+          "smooth_rotation1": {
+            "16": 0.002610583307161947,
+            "4": 0.0284150578984504,
+            "8": 0.0026890284326355138
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0026105909099366693,
+            "4": 0.0284150578984504,
+            "8": 0.0026890284326355138
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5135239466974605,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5494352742719094,
+          "4": 0.4862813082314577,
+          "8": 0.5068482914998081
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_001",
+      "transform_sha256": "13662f7a079b76769e62ceb798e29ae4bbda82465422c4cf409cca6f6d7ff520"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.0.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.0.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.0.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004773637674613085,
+            "4": 0.09333882726346558,
+            "8": 0.005204723325627352
+          },
+          "smooth_full": {
+            "16": 0.002767198590876025,
+            "4": 0.009440499102309513,
+            "8": 0.0027887465492005465
+          },
+          "smooth_only": {
+            "16": 0.009860213828908792,
+            "4": 0.06999114704310581,
+            "8": 0.01018629710132846
+          },
+          "smooth_rotation1": {
+            "16": 0.004859560085592111,
+            "4": 0.03825488157593382,
+            "8": 0.004965448541406522
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004859601218770594,
+            "4": 0.03825488157593382,
+            "8": 0.004965448541406522
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.315533128041242,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5796834153526982,
+          "4": 0.10114225107695012,
+          "8": 0.5358107193650692
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_002",
+      "transform_sha256": "a548cdc379d467006811cf29492c5e0b1a5b45c272fa74b9a1ecdd5039626357"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.1.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.1.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.002491022608460489,
+            "4": 0.026169663939496237,
+            "8": 0.0027004186480837247
+          },
+          "smooth_full": {
+            "16": 0.001396211038341184,
+            "4": 0.006693650766698878,
+            "8": 0.0014139014562786856
+          },
+          "smooth_only": {
+            "16": 0.003548615324880456,
+            "4": 0.027846651741027212,
+            "8": 0.0036821621061520226
+          },
+          "smooth_rotation1": {
+            "16": 0.0019213609738595542,
+            "4": 0.0182031274093263,
+            "8": 0.001967650659057592
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.001921363995589866,
+            "4": 0.0182031274093263,
+            "8": 0.001967650659057592
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.42183451872562605,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5604971362359796,
+          "4": 0.2557790112312665,
+          "8": 0.5235860214793068
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_003",
+      "transform_sha256": "de9a61f1ba1bd08151985fddb996a6c76b1174bf5668c5f6b98222b32c3ee28f"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.1.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.1.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.1.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0023982952862135597,
+            "4": 0.1163240428210926,
+            "8": 0.002594245109232198
+          },
+          "smooth_full": {
+            "16": 0.0017301131942451184,
+            "4": 0.005086101827310356,
+            "8": 0.0017449270317734832
+          },
+          "smooth_only": {
+            "16": 0.003608526006576448,
+            "4": 0.07526897917199044,
+            "8": 0.003738972222323147
+          },
+          "smooth_rotation1": {
+            "16": 0.002108252994520905,
+            "4": 0.012759318796357187,
+            "8": 0.002143825955846703
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0021082543743492885,
+            "4": 0.012759318796357187,
+            "8": 0.002143825955846703
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.27683302423960787,
+        "selected_per_bit_error_ratio": {
+          "16": 0.7213929011121185,
+          "4": 0.04372356482771859,
+          "8": 0.6726145596511958
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_004",
+      "transform_sha256": "ce19dba1cae27684103ab20ac55a208d14543937289399c5f977247ff498bf13"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.10.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.10.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004097557284422902,
+            "4": 0.08868236420179743,
+            "8": 0.0049732249129135955
+          },
+          "smooth_full": {
+            "16": 0.0023025393394448096,
+            "4": 0.010569077673537342,
+            "8": 0.002334017400588053
+          },
+          "smooth_only": {
+            "16": 0.0060897256117578066,
+            "4": 0.08964896655721082,
+            "8": 0.006717229021605497
+          },
+          "smooth_rotation1": {
+            "16": 0.003317948458493784,
+            "4": 0.06600065816073242,
+            "8": 0.003524665852989014
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.003317958308114264,
+            "4": 0.06600065816073242,
+            "8": 0.003524665852989014
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.3155847052532207,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5619297497555542,
+          "4": 0.11917902469861225,
+          "8": 0.4693166791084568
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_005",
+      "transform_sha256": "daf8cdf40a79001303cb6a6d9d4ec30fb01545c554e5314df01567b0cacfe01f"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.10.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.10.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.10.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004954953020812937,
+            "4": 0.03413108983772481,
+            "8": 0.0050606193531670595
+          },
+          "smooth_full": {
+            "16": 0.004792362032370356,
+            "4": 0.014055825173411885,
+            "8": 0.004824249230944314
+          },
+          "smooth_only": {
+            "16": 0.005583326401298565,
+            "4": 0.026812384362816657,
+            "8": 0.005652981974824915
+          },
+          "smooth_rotation1": {
+            "16": 0.005250390259357756,
+            "4": 0.025202301494923633,
+            "8": 0.0053204948176779334
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0052503975205673604,
+            "4": 0.025202301494923633,
+            "8": 0.0053204948176779334
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.7241259493889252,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9671861695237818,
+          "4": 0.4118188209119563,
+          "8": 0.9532922542228316
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_006",
+      "transform_sha256": "9408c271cd8156753a5b7838756383f3eaf2e5e95008e59ee1e5514b9c9eed8f"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.11.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.11.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0054105639390003785,
+            "4": 0.1558073506395497,
+            "8": 0.006537608903727291
+          },
+          "smooth_full": {
+            "16": 0.003481367788993801,
+            "4": 0.023377339200361204,
+            "8": 0.003545838205116614
+          },
+          "smooth_only": {
+            "16": 0.006395069062814842,
+            "4": 0.12886635638837804,
+            "8": 0.007022312288086732
+          },
+          "smooth_rotation1": {
+            "16": 0.004960839947319099,
+            "4": 0.11073543208787116,
+            "8": 0.0053784990727652575
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004960847983308421,
+            "4": 0.11073543208787116,
+            "8": 0.0053784990727652575
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.37411474817967943,
+        "selected_per_bit_error_ratio": {
+          "16": 0.6434389886605787,
+          "4": 0.15004002766495386,
+          "8": 0.5423753940213559
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_007",
+      "transform_sha256": "5b82570959df273eb8a2914818d0eaf78ef213a2a677e14736cb031d44e5af4c"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.11.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.11.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.11.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005838391882592157,
+            "4": 0.03913777965632586,
+            "8": 0.005945539063046218
+          },
+          "smooth_full": {
+            "16": 0.005442223674068313,
+            "4": 0.015079679554109986,
+            "8": 0.00547260918723648
+          },
+          "smooth_only": {
+            "16": 0.006420519287250867,
+            "4": 0.03095543960047404,
+            "8": 0.0065062262878246395
+          },
+          "smooth_rotation1": {
+            "16": 0.005914172163394006,
+            "4": 0.024919578672996462,
+            "8": 0.005976585003273335
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0059141825460477014,
+            "4": 0.024919578672996462,
+            "8": 0.005976585003273335
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6914499625423889,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9321442930706543,
+          "4": 0.38529726741084175,
+          "8": 0.9204563504175463
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_008",
+      "transform_sha256": "3f5a044665070aefb36239af9a6c3f05fa815f1f15db83289875d37434379808"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.12.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.12.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0053348454149358855,
+            "4": 0.1559301629944013,
+            "8": 0.007000275137709951
+          },
+          "smooth_full": {
+            "16": 0.003518707953314069,
+            "4": 0.021206302487809282,
+            "8": 0.0035763704679880803
+          },
+          "smooth_only": {
+            "16": 0.0072129763409788696,
+            "4": 0.14374841972187105,
+            "8": 0.008293647423017879
+          },
+          "smooth_rotation1": {
+            "16": 0.005670627709048221,
+            "4": 0.13342033140689905,
+            "8": 0.0063760349410782015
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.005670665099557522,
+            "4": 0.13342033140689905,
+            "8": 0.0063760349410782015
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.3578556381710456,
+        "selected_per_bit_error_ratio": {
+          "16": 0.6595707428490423,
+          "4": 0.13599871943038178,
+          "8": 0.5108899861267515
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_009",
+      "transform_sha256": "1871d0d7d080c78f0a970116301c32a317dbff85493a420e50091efb8be7a4d4"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.12.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.12.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.12.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005921983988364561,
+            "4": 0.047185322119667285,
+            "8": 0.006063096052452616
+          },
+          "smooth_full": {
+            "16": 0.005674215132818481,
+            "4": 0.016465384095309822,
+            "8": 0.005708349032828097
+          },
+          "smooth_only": {
+            "16": 0.006503384208187679,
+            "4": 0.03385399094365587,
+            "8": 0.006597151304031736
+          },
+          "smooth_rotation1": {
+            "16": 0.006307329809174151,
+            "4": 0.030539390296534775,
+            "8": 0.006382691983498321
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.006307336885268545,
+            "4": 0.030539390296534775,
+            "8": 0.006382691983498321
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6802572734980908,
+        "selected_per_bit_error_ratio": {
+          "16": 0.958161174357632,
+          "4": 0.3489513975034812,
+          "8": 0.9414907801961973
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_010",
+      "transform_sha256": "5c184b62b0ae39915413357c49ebd34ae3b6d01ccd0c0f6f667d4796e5b0bbc4"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.13.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.13.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.007596772154412032,
+            "4": 0.1311008598434178,
+            "8": 0.009405148881801672
+          },
+          "smooth_full": {
+            "16": 0.004007388920545339,
+            "4": 0.02335424632609748,
+            "8": 0.0040675349305408035
+          },
+          "smooth_only": {
+            "16": 0.010639231647711071,
+            "4": 0.13109779785929035,
+            "8": 0.01211089477874294
+          },
+          "smooth_rotation1": {
+            "16": 0.004905310159256665,
+            "4": 0.098950552783822,
+            "8": 0.005309704743396162
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004905315765917055,
+            "4": 0.098950552783822,
+            "8": 0.005309704743396162
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.34381074202995565,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5275120589496606,
+          "4": 0.1781395358809314,
+          "8": 0.4324795898139591
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_011",
+      "transform_sha256": "2efdaecd4a4bbd4a53e0a5141749b5cedcca0316b21844498a95900cfd5c3793"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.13.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.13.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.13.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005883880690725442,
+            "4": 0.0334692003184317,
+            "8": 0.005980671019363521
+          },
+          "smooth_full": {
+            "16": 0.00590981766750839,
+            "4": 0.017206416033829993,
+            "8": 0.005948309565637472
+          },
+          "smooth_only": {
+            "16": 0.006473003483661786,
+            "4": 0.027798987444163488,
+            "8": 0.006546072357300593
+          },
+          "smooth_rotation1": {
+            "16": 0.006185781505817247,
+            "4": 0.022788365523122103,
+            "8": 0.006241970319879948
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.006185784186965029,
+            "4": 0.022788365523122103,
+            "8": 0.006241970319879948
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.8008164496894596,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0044081411820316,
+          "4": 0.5140970166638343,
+          "8": 0.9945889928368785
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_012",
+      "transform_sha256": "844c3ecee5a2c4d3367f37f13881baac83b929ba8f2ff75a117efe9fb5d1357f"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.14.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.14.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.012501273798580952,
+            "4": 0.14391717293409986,
+            "8": 0.01535938718164471
+          },
+          "smooth_full": {
+            "16": 0.004923953646122482,
+            "4": 0.022640857377001083,
+            "8": 0.004991187467972556
+          },
+          "smooth_only": {
+            "16": 0.019797596075924163,
+            "4": 0.13656917101936075,
+            "8": 0.02140447162229563
+          },
+          "smooth_rotation1": {
+            "16": 0.012897660155737053,
+            "4": 0.1189263218522096,
+            "8": 0.014069162073395865
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01289776697322812,
+            "4": 0.1189263218522096,
+            "8": 0.014069162073395865
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.27205495744394853,
+        "selected_per_bit_error_ratio": {
+          "16": 0.39387615417889743,
+          "4": 0.15731866403023637,
+          "8": 0.3249600657204144
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_013",
+      "transform_sha256": "bdf157dc6c711aadb5b77c3ed82cf22ff2c5b32a937417bbd3ef69c2122cfe2d"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.14.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.14.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.14.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004901461511999269,
+            "4": 0.030741084204175203,
+            "8": 0.004983867408868292
+          },
+          "smooth_full": {
+            "16": 0.004891457238229668,
+            "4": 0.01377503726769711,
+            "8": 0.0049198295278229
+          },
+          "smooth_only": {
+            "16": 0.005390007447348057,
+            "4": 0.025250952577485365,
+            "8": 0.00545609261838408
+          },
+          "smooth_rotation1": {
+            "16": 0.005074893971436325,
+            "4": 0.01673618801522235,
+            "8": 0.005112282886111369
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.005074894421390169,
+            "4": 0.01673618801522235,
+            "8": 0.005112282886111369
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.7614182473472685,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9979589202638622,
+          "4": 0.44809861539711754,
+          "8": 0.9871509661490104
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_014",
+      "transform_sha256": "a85d78e85a22476e068908e4acf4e1a5540f2a8842ea2a6ea99666be61add10d"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.15.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.15.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.009714854148486047,
+            "4": 0.12994092521615672,
+            "8": 0.01147895575512407
+          },
+          "smooth_full": {
+            "16": 0.004457887206341248,
+            "4": 0.03634310493225923,
+            "8": 0.004564393679174324
+          },
+          "smooth_only": {
+            "16": 0.011115587526793353,
+            "4": 0.142756327677215,
+            "8": 0.012744994165464719
+          },
+          "smooth_rotation1": {
+            "16": 0.007597196170751861,
+            "4": 0.13649383366032963,
+            "8": 0.008783534370397406
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.007597226126265698,
+            "4": 0.13649383366032963,
+            "8": 0.008783534370397406
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.37092251219253347,
+        "selected_per_bit_error_ratio": {
+          "16": 0.45887330249172714,
+          "4": 0.2796894425047573,
+          "8": 0.3976314376102402
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_015",
+      "transform_sha256": "5181da950c1922546d9c2f0b067373fa608eb64715d34b023a465f036e889874"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.15.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.15.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.15.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.00477384639322266,
+            "4": 0.029012523888220867,
+            "8": 0.004853254957784855
+          },
+          "smooth_full": {
+            "16": 0.004844499508886219,
+            "4": 0.012533862380654093,
+            "8": 0.004869690820735313
+          },
+          "smooth_only": {
+            "16": 0.0052666159982234315,
+            "4": 0.022079812123177976,
+            "8": 0.005321478609905894
+          },
+          "smooth_rotation1": {
+            "16": 0.004950570627955791,
+            "4": 0.015017278068237619,
+            "8": 0.004983536672951758
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004950572318262154,
+            "4": 0.015017278068237619,
+            "8": 0.004983536672951758
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_016",
+      "transform_sha256": "d706ab556ab4f1b823e8042c610d2f57a65193f3a9fd046e0b9e33969c061a4a"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.16.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.16.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.013942446616221935,
+            "4": 0.11747124409852754,
+            "8": 0.015973659043179943
+          },
+          "smooth_full": {
+            "16": 0.004819933074897601,
+            "4": 0.021148878419647795,
+            "8": 0.004879240869249821
+          },
+          "smooth_only": {
+            "16": 0.01691489756085831,
+            "4": 0.1280073462811706,
+            "8": 0.018883897797317986
+          },
+          "smooth_rotation1": {
+            "16": 0.00943152237950576,
+            "4": 0.1291858673260819,
+            "8": 0.010349005967601016
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.009431549306852522,
+            "4": 0.1291858673260819,
+            "8": 0.010349005967601016
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2668917889044402,
+        "selected_per_bit_error_ratio": {
+          "16": 0.3457021000381414,
+          "4": 0.1800345146758592,
+          "8": 0.30545542859405433
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_017",
+      "transform_sha256": "ed257092e27c0a608dd4629783c309698ad3308086eb58870c9ef4ded25bf4e2"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.16.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.16.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.16.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.003443677973977695,
+            "4": 0.06300824039653036,
+            "8": 0.0036183224907063195
+          },
+          "smooth_full": {
+            "16": 0.003351295952085915,
+            "4": 0.009924472325485337,
+            "8": 0.0033754884345311856
+          },
+          "smooth_only": {
+            "16": 0.00374283173275506,
+            "4": 0.040800908715406856,
+            "8": 0.0038493515076414705
+          },
+          "smooth_rotation1": {
+            "16": 0.0033387995662949193,
+            "4": 0.01492954770755886,
+            "8": 0.0033767040995456425
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0033388080855018586,
+            "4": 0.01492954770755886,
+            "8": 0.0033767040995456425
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5229295996544979,
+        "selected_per_bit_error_ratio": {
+          "16": 0.973173443454972,
+          "4": 0.15751070436227962,
+          "8": 0.9328876691342868
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_018",
+      "transform_sha256": "e41c5ef19c5131cef99c6d27c61dc3d10d739dbba55fabbcf357df67cd81b286"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.17.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.17.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.002797130188085292,
+            "4": 0.03612143074756476,
+            "8": 0.0030067220646534665
+          },
+          "smooth_full": {
+            "16": 0.0010477754689674995,
+            "4": 0.004469510845403334,
+            "8": 0.0010626366905634411
+          },
+          "smooth_only": {
+            "16": 0.002795670903659433,
+            "4": 0.03821237384736846,
+            "8": 0.0030878547262700807
+          },
+          "smooth_rotation1": {
+            "16": 0.0010544896205137862,
+            "4": 0.0139104890038539,
+            "8": 0.0010837184196270352
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0010544928584340922,
+            "4": 0.0139104890038539,
+            "8": 0.0010837184196270352
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2539689986075836,
+        "selected_per_bit_error_ratio": {
+          "16": 0.37458945365883345,
+          "4": 0.12373570904869706,
+          "8": 0.3534203254286868
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_019",
+      "transform_sha256": "eec5b01fbd374c848fe90688ccd2d12591112066add665abc4d5b84373e0c37d"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.17.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.17.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.17.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0054464226215522795,
+            "4": 0.18309138424892943,
+            "8": 0.006220258040800404
+          },
+          "smooth_full": {
+            "16": 0.004105653149323348,
+            "4": 0.013251611846831752,
+            "8": 0.004138925199996945
+          },
+          "smooth_only": {
+            "16": 0.006866199254965422,
+            "4": 0.11799078021652278,
+            "8": 0.007235296753205851
+          },
+          "smooth_rotation1": {
+            "16": 0.004373360772875461,
+            "4": 0.03653304903561219,
+            "8": 0.0044809177607181725
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004373371861006989,
+            "4": 0.03653304903561219,
+            "8": 0.0044809177607181725
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.3311186412341167,
+        "selected_per_bit_error_ratio": {
+          "16": 0.7538256640380213,
+          "4": 0.07237703675239561,
+          "8": 0.6653944535497696
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_020",
+      "transform_sha256": "e33e5d438cc29a995e75cb72c156202cd3c945e53ce544dac873c7b5b61f2a59"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.2.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.2.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0017246665857994312,
+            "4": 0.1175504366389778,
+            "8": 0.0017888079669042241
+          },
+          "smooth_full": {
+            "16": 0.0009687530651779776,
+            "4": 0.0042958479690242335,
+            "8": 0.00098049886645874
+          },
+          "smooth_only": {
+            "16": 0.0023729785974543663,
+            "4": 0.07653705178871799,
+            "8": 0.0024288741744178397
+          },
+          "smooth_rotation1": {
+            "16": 0.0013075874256828343,
+            "4": 0.011856596200174716,
+            "8": 0.0013287169327855703
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0013075929373537313,
+            "4": 0.011856596200174716,
+            "8": 0.0013287169327855703
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.22408114972703816,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5617045480874401,
+          "4": 0.0365447214987188,
+          "8": 0.5481297515437763
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_021",
+      "transform_sha256": "257689a1675284476882c1a54e76fab75b161a7d64ef67d0c42900771e7666e3"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.2.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.2.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.2.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.002643368292345878,
+            "4": 0.17853638691721027,
+            "8": 0.002980016836757972
+          },
+          "smooth_full": {
+            "16": 0.0015451466510978177,
+            "4": 0.004797077045638508,
+            "8": 0.001559408199144711
+          },
+          "smooth_only": {
+            "16": 0.006309937875375589,
+            "4": 0.08906480001905585,
+            "8": 0.006438962800625585
+          },
+          "smooth_rotation1": {
+            "16": 0.006309937875375589,
+            "4": 0.08906480001905585,
+            "8": 0.006438962800625585
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0063100233957462185,
+            "4": 0.08906480001905585,
+            "8": 0.006438962800625585
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.20180613217773433,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5845370301111409,
+          "4": 0.026868904028303078,
+          "8": 0.5232883854579917
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_022",
+      "transform_sha256": "aae5c2e3160ae6845b037e71b349caf5fa89695ecabd82182280d42d24d72da2"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.3.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.3.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.001708057763805778,
+            "4": 0.2026434111645382,
+            "8": 0.0018783355305974437
+          },
+          "smooth_full": {
+            "16": 0.0010205318012985309,
+            "4": 0.005671852542052085,
+            "8": 0.0010343588044486724
+          },
+          "smooth_only": {
+            "16": 0.0026658390543876837,
+            "4": 0.10011324159133404,
+            "8": 0.002785508263949469
+          },
+          "smooth_rotation1": {
+            "16": 0.0014922609855200458,
+            "4": 0.05315061431837208,
+            "8": 0.0015590514526408596
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0014922687052442054,
+            "4": 0.05315061431837208,
+            "8": 0.0015590514526408596
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2096065379601368,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5974808480859871,
+          "4": 0.027989326223129808,
+          "8": 0.5506783998914576
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_023",
+      "transform_sha256": "eb8bbc16d2f35767d6f2546f5e0bea120cca221c1c085dcdd4dbf3bf6d6ea6b5"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.3.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.3.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.3.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0041736216702033735,
+            "4": 0.13738295477163795,
+            "8": 0.004548955645208502
+          },
+          "smooth_full": {
+            "16": 0.0028906106525684798,
+            "4": 0.008521556163821907,
+            "8": 0.0029104916699117496
+          },
+          "smooth_only": {
+            "16": 0.006117100690416699,
+            "4": 0.07889564848466189,
+            "8": 0.006308699882033283
+          },
+          "smooth_rotation1": {
+            "16": 0.004180134336949325,
+            "4": 0.031204593004800843,
+            "8": 0.0042790405666901414
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004180170756049406,
+            "4": 0.031204593004800843,
+            "8": 0.0042790405666901414
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.30179062571168325,
+        "selected_per_bit_error_ratio": {
+          "16": 0.6925904839926771,
+          "4": 0.062027754301737736,
+          "8": 0.6398153547567393
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_024",
+      "transform_sha256": "5ef1c44bd3ebcbf81e6d3ac876f0c5459a8982f534e2f523a1d0bdb662bf11d4"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.4.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.4.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004761322443675956,
+            "4": 0.3463094267909132,
+            "8": 0.0062407191619127545
+          },
+          "smooth_full": {
+            "16": 0.002097336377339975,
+            "4": 0.013805708652315094,
+            "8": 0.002136409791619634
+          },
+          "smooth_only": {
+            "16": 0.007139038019039909,
+            "4": 0.28322025646222665,
+            "8": 0.00805271600446111
+          },
+          "smooth_rotation1": {
+            "16": 0.0031324125508198756,
+            "4": 0.17535495010702104,
+            "8": 0.003450796267154859
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0031324184128029087,
+            "4": 0.17535495010702104,
+            "8": 0.003450796267154859
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.1818283519146793,
+        "selected_per_bit_error_ratio": {
+          "16": 0.44049450591729644,
+          "4": 0.03986524069022929,
+          "8": 0.3423339099535499
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_025",
+      "transform_sha256": "6aaf1ab3e7476aedc1b43fc50631f37ca279e9e03c783969417614e096c29794"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.4.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.4.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.4.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004013927917223487,
+            "4": 0.07170059785313997,
+            "8": 0.004224633660834476
+          },
+          "smooth_full": {
+            "16": 0.0036166495302288747,
+            "4": 0.013522807190532818,
+            "8": 0.0036491568777644407
+          },
+          "smooth_only": {
+            "16": 0.004114583870580362,
+            "4": 0.07016178151718747,
+            "8": 0.004349693878966295
+          },
+          "smooth_rotation1": {
+            "16": 0.003766119730460436,
+            "4": 0.034460945440002874,
+            "8": 0.0038609927459105687
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.003766121091728245,
+            "4": 0.034460945440002874,
+            "8": 0.0038609927459105687
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5275068920572337,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9010250320415775,
+          "4": 0.18860103814239837,
+          "8": 0.8637806661426914
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_026",
+      "transform_sha256": "b946eb5717f223e72a2fe1b63bcb3d4fc72c032ff0ddc4c9b60e0365dd9e4f6f"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.5.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.5.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.01019733767554719,
+            "4": 0.22146017002680124,
+            "8": 0.013306457763834607
+          },
+          "smooth_full": {
+            "16": 0.0023053178899122874,
+            "4": 0.009029218181854443,
+            "8": 0.0023280422804055857
+          },
+          "smooth_only": {
+            "16": 0.016480174531404313,
+            "4": 0.2105069287446932,
+            "8": 0.018116163887130183
+          },
+          "smooth_rotation1": {
+            "16": 0.004339397188754673,
+            "4": 0.13656535415278911,
+            "8": 0.004676924902547599
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004339395504312334,
+            "4": 0.13656535415278911,
+            "8": 0.004676924902547599
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.11726695473564135,
+        "selected_per_bit_error_ratio": {
+          "16": 0.2260705650103505,
+          "4": 0.0407712961692467,
+          "8": 0.1749558238356215
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_027",
+      "transform_sha256": "124f5ee139da29d8c692e298625e602e5ea20066ecc468ea2adb32c55cc3bec1"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.5.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.5.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.5.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.00445751544993973,
+            "4": 0.08651401416443114,
+            "8": 0.0047193592950864425
+          },
+          "smooth_full": {
+            "16": 0.004164507581861252,
+            "4": 0.012427125531457466,
+            "8": 0.004194049987676709
+          },
+          "smooth_only": {
+            "16": 0.005042559270446965,
+            "4": 0.0690306026497811,
+            "8": 0.005237344266142161
+          },
+          "smooth_rotation1": {
+            "16": 0.004228227726211075,
+            "4": 0.029110715408781573,
+            "8": 0.004309233370963953
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004228229946463844,
+            "4": 0.029110715408781573,
+            "8": 0.004309233370963953
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.49223050794578604,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9342665501961548,
+          "4": 0.14364291902856452,
+          "8": 0.8886905457788181
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_028",
+      "transform_sha256": "17fe478bda6385582013ebe8d858abd08aab728859f2346d073e63f082ad3507"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.6.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.6.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.0043232285027080064,
+            "4": 0.18148154783533493,
+            "8": 0.005883494322551203
+          },
+          "smooth_full": {
+            "16": 0.0022001410319645986,
+            "4": 0.015421716502429964,
+            "8": 0.0022417821287385475
+          },
+          "smooth_only": {
+            "16": 0.006343997239135698,
+            "4": 0.16144654751163903,
+            "8": 0.0072875027458021505
+          },
+          "smooth_rotation1": {
+            "16": 0.003907491048778544,
+            "4": 0.1682544294887363,
+            "8": 0.004510568031738853
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.003907501646662695,
+            "4": 0.1682544294887363,
+            "8": 0.004510568031738853
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2544682158376536,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5089115762875969,
+          "4": 0.08497677414798484,
+          "8": 0.3810290289812781
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_029",
+      "transform_sha256": "e5d8519a28dd6cfe70ececf4bb6cd8759a035c25cf81717f77e8036e9e1e2cc1"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.6.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.6.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.6.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005877453504687466,
+            "4": 0.062199487937561485,
+            "8": 0.006064200804577153
+          },
+          "smooth_full": {
+            "16": 0.005716381982775147,
+            "4": 0.01719892726293854,
+            "8": 0.005755597853377476
+          },
+          "smooth_only": {
+            "16": 0.0066360128695114725,
+            "4": 0.06247658112005657,
+            "8": 0.006831471640342719
+          },
+          "smooth_rotation1": {
+            "16": 0.006223156646529988,
+            "4": 0.025999784063312794,
+            "8": 0.006286299263912318
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.006223156646529988,
+            "4": 0.025999784063312794,
+            "8": 0.006286299263912318
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6343386195403392,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9725950155481692,
+          "4": 0.276512361005344,
+          "8": 0.9491106971644558
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_030",
+      "transform_sha256": "ba7e461bc5a2451f3c6109c4a1956b2cce066e05892cbcfa8d1f0423dd6b0a03"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.7.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.7.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.003983094493432972,
+            "4": 0.13582813563203688,
+            "8": 0.005105845842684731
+          },
+          "smooth_full": {
+            "16": 0.0018817764521697978,
+            "4": 0.01183968536669521,
+            "8": 0.001916915918712058
+          },
+          "smooth_only": {
+            "16": 0.006916865602973281,
+            "4": 0.11499990756288413,
+            "8": 0.007495004347688566
+          },
+          "smooth_rotation1": {
+            "16": 0.004785981292771424,
+            "4": 0.12148881231071221,
+            "8": 0.005240016233403843
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004785990135607764,
+            "4": 0.12148881231071221,
+            "8": 0.005240016233403843
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.24912141909610486,
+        "selected_per_bit_error_ratio": {
+          "16": 0.4724408259137035,
+          "4": 0.08716666331023881,
+          "8": 0.3754355258215384
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_031",
+      "transform_sha256": "c552552af74c29f3e182575355830f868b4acc12801519436afede600c1345a2"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.7.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.7.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.7.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.004901666543878876,
+            "4": 0.05040456732639018,
+            "8": 0.005047976859033503
+          },
+          "smooth_full": {
+            "16": 0.0048242005566239326,
+            "4": 0.0168892136090188,
+            "8": 0.004866574201663295
+          },
+          "smooth_only": {
+            "16": 0.005237342607658543,
+            "4": 0.048896909794924365,
+            "8": 0.005381034459998268
+          },
+          "smooth_rotation1": {
+            "16": 0.005099230057312914,
+            "4": 0.03908990690682904,
+            "8": 0.0052074130836346115
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.005099231045412089,
+            "4": 0.03908990690682904,
+            "8": 0.0052074130836346115
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6825100345552035,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9841959899635193,
+          "4": 0.3350730797797397,
+          "8": 0.9640642850718337
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_032",
+      "transform_sha256": "368e2eb2e0ea14291ca5295f7f6039db98629052e9b94e81bc68c1f3428c6090"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.8.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.8.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.009794419915870113,
+            "4": 0.1868796762518791,
+            "8": 0.014518605334531372
+          },
+          "smooth_full": {
+            "16": 0.004438527823406191,
+            "4": 0.026147352204701515,
+            "8": 0.0045076102645134584
+          },
+          "smooth_only": {
+            "16": 0.015315090516355125,
+            "4": 0.19228556759330465,
+            "8": 0.018916399821592527
+          },
+          "smooth_rotation1": {
+            "16": 0.004912987602243121,
+            "4": 0.1528290578491287,
+            "8": 0.005952270594755986
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.004912984653756958,
+            "4": 0.1528290578491287,
+            "8": 0.005952270594755986
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2700116131078051,
+        "selected_per_bit_error_ratio": {
+          "16": 0.45316903517832097,
+          "4": 0.13991544040059092,
+          "8": 0.310471299456874
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_033",
+      "transform_sha256": "1bab68707b699a1543329d4270bdbad8e14c06bb01f193159120018084226ec5"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.8.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.8.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.8.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005313276011931758,
+            "4": 0.047362876368328304,
+            "8": 0.00545311687408326
+          },
+          "smooth_full": {
+            "16": 0.004993981673231061,
+            "4": 0.014281747923910253,
+            "8": 0.005023477062196331
+          },
+          "smooth_only": {
+            "16": 0.006006262504336446,
+            "4": 0.03605647647238201,
+            "8": 0.00610052420426616
+          },
+          "smooth_rotation1": {
+            "16": 0.005205358804018261,
+            "4": 0.0220011540375798,
+            "8": 0.005255760474837912
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.005205358394115278,
+            "4": 0.0220011540375798,
+            "8": 0.005255760474837912
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.639139746855818,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9399063142995633,
+          "4": 0.30153886374731453,
+          "8": 0.9212120660885051
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_034",
+      "transform_sha256": "1ee9f90d82fd2caa544e999fbbe6973ef075a50fc587562d7f8cf7e9db8beacd"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.9.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 4096,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.9.mlp.down_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005972585963180406,
+            "4": 0.16544482197760774,
+            "8": 0.007454160438538159
+          },
+          "smooth_full": {
+            "16": 0.0031187474408407917,
+            "4": 0.01980097145258567,
+            "8": 0.0031648174112947876
+          },
+          "smooth_only": {
+            "16": 0.007206534892057401,
+            "4": 0.16645183186926937,
+            "8": 0.008503946105302322
+          },
+          "smooth_rotation1": {
+            "16": 0.005249947199910628,
+            "4": 0.1504738601342864,
+            "8": 0.00599008597393764
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0052499841364002375,
+            "4": 0.1504738601342864,
+            "8": 0.00599008597393764
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.29826366239908864,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5221770703790852,
+          "4": 0.11968323466337102,
+          "8": 0.42457060555506937
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_035",
+      "transform_sha256": "c3edcbe162ae0c92bdfb4c11f6201f7d8e7c860c33d1a91541182a3f38e31011"
+    },
+    "paligemma_with_expert.gemma_expert.model.layers.9.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 1024,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.gemma_expert.model.layers.9.mlp.gate_proj",
+        "paligemma_with_expert.gemma_expert.model.layers.9.mlp.up_proj"
+      ],
+      "observed_calls": 400,
+      "observed_rows": 4000,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.005131780342973273,
+            "4": 0.04362934629242413,
+            "8": 0.005255888237324399
+          },
+          "smooth_full": {
+            "16": 0.004980784874261326,
+            "4": 0.014162754415652377,
+            "8": 0.005009922745177241
+          },
+          "smooth_only": {
+            "16": 0.005767619015499729,
+            "4": 0.03321955018708522,
+            "8": 0.005855093302115562
+          },
+          "smooth_rotation1": {
+            "16": 0.005380546554279945,
+            "4": 0.02334842003477566,
+            "8": 0.005437253491124758
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0053805505768568344,
+            "4": 0.02334842003477566,
+            "8": 0.005437253491124758
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6696705757278478,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9705763967628314,
+          "4": 0.3246153247570345,
+          "8": 0.9532019173466346
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "flow",
+      "tensor_prefix": "transform_036",
+      "transform_sha256": "af61dae11556c18642f9f85806b612ebdcfaa155b605c57cd26fec079792ce8f"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.0.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.0.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.09892477813237073,
+            "4": 0.14393769381337881,
+            "8": 0.1148248356087362
+          },
+          "smooth_full": {
+            "16": 0.10448493038828767,
+            "4": 0.11994872592319566,
+            "8": 0.10513676126846813
+          },
+          "smooth_only": {
+            "16": 0.08759571143633767,
+            "4": 0.12417394008735921,
+            "8": 0.10040394994119485
+          },
+          "smooth_rotation1": {
+            "16": 0.11091336180460155,
+            "4": 0.12460527337402592,
+            "8": 0.1128834341442266
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.11091077806046014,
+            "4": 0.12460527337402592,
+            "8": 0.1128834341442266
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_only",
+        "selected_geometric_error_ratio": 0.8741438015073808,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8854779670986606,
+          "4": 0.8626922996859729,
+          "8": 0.8744096989898571
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_037",
+      "transform_sha256": "1d154c1a89f2828a896a8f06b3855929eb22cd4a1e7c4957f723a66230ac9801"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.0.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.0.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.0.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.012894909232434058,
+            "4": 0.15601075742940773,
+            "8": 0.018160001099636818
+          },
+          "smooth_full": {
+            "16": 0.0067173864922039205,
+            "4": 0.0358334797445386,
+            "8": 0.00682226988965393
+          },
+          "smooth_only": {
+            "16": 0.007542510738742063,
+            "4": 0.11238583301593652,
+            "8": 0.009587974125210827
+          },
+          "smooth_rotation1": {
+            "16": 0.007411409023632686,
+            "4": 0.11141638650052141,
+            "8": 0.008491477463602345
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.007411420838247313,
+            "4": 0.11141638650052141,
+            "8": 0.008491477463602345
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.3555574944617242,
+        "selected_per_bit_error_ratio": {
+          "16": 0.5209332125663935,
+          "4": 0.2296859545775403,
+          "8": 0.3756756319684567
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_038",
+      "transform_sha256": "ce80e1c5512835b128115a7aa48347df375d3e0111e29db45b19cb324421fbc2"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.1.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.1.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.01557058722581264,
+            "4": 0.22463235834328857,
+            "8": 0.017358972364531294
+          },
+          "smooth_full": {
+            "16": 0.014479886394479367,
+            "4": 0.050000951281363865,
+            "8": 0.014549128284918368
+          },
+          "smooth_only": {
+            "16": 0.01626848704434489,
+            "4": 0.4462270275080767,
+            "8": 0.02076190853518057
+          },
+          "smooth_rotation1": {
+            "16": 0.016604834966372117,
+            "4": 0.19914231501892027,
+            "8": 0.018304410019110186
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.016604814389930958,
+            "4": 0.19914231501892027,
+            "8": 0.018304410019110186
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5577330212538818,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9299512076509787,
+          "4": 0.22259015419742514,
+          "8": 0.8381330403316882
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_039",
+      "transform_sha256": "0814df5e257e04bec7582debd1b48d7c6df6e6231e43d65844fcf3af303e1ca4"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.1.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.1.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.1.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.014057947100245835,
+            "4": 0.13598917037425254,
+            "8": 0.014515396904636995
+          },
+          "smooth_full": {
+            "16": 0.009978039207450988,
+            "4": 0.024646487280454862,
+            "8": 0.010022878670552089
+          },
+          "smooth_only": {
+            "16": 0.016048259087113863,
+            "4": 0.17237611483994095,
+            "8": 0.016665283104990648
+          },
+          "smooth_rotation1": {
+            "16": 0.012353322628296077,
+            "4": 0.08617865542473822,
+            "8": 0.012695053924584795
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.012353375226870803,
+            "4": 0.08617865542473822,
+            "8": 0.012695053924584795
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.4461824889035709,
+        "selected_per_bit_error_ratio": {
+          "16": 0.70977925413281,
+          "4": 0.18123860313748408,
+          "8": 0.6904998007564123
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_040",
+      "transform_sha256": "2b785c9055216e9d423be53f588437df43ec5bb926af94d96b77aa6c90946f7b"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.10.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.10.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.014130803320526146,
+            "4": 0.31726419452320986,
+            "8": 0.023362385006777873
+          },
+          "smooth_full": {
+            "16": 0.01576681782724766,
+            "4": 0.14098913150106493,
+            "8": 0.016286439936828687
+          },
+          "smooth_only": {
+            "16": 0.01898488247673569,
+            "4": 0.3382229427345984,
+            "8": 0.031818622735396235
+          },
+          "smooth_rotation1": {
+            "16": 0.016594285737130617,
+            "4": 0.40550517060578894,
+            "8": 0.025095348909388682
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.016594359622272074,
+            "4": 0.40550517060578894,
+            "8": 0.025095348909388682
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_041",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.10.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.10.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.10.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.017194363454149063,
+            "4": 0.13426010083192116,
+            "8": 0.021176831492714262
+          },
+          "smooth_full": {
+            "16": 0.010918250374920621,
+            "4": 0.02919996429185049,
+            "8": 0.010984374732163963
+          },
+          "smooth_only": {
+            "16": 0.017236661304464645,
+            "4": 0.16430416596406422,
+            "8": 0.018646234090788593
+          },
+          "smooth_rotation1": {
+            "16": 0.011153918836113646,
+            "4": 0.14908042794767137,
+            "8": 0.01214395527950422
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.011153913385961745,
+            "4": 0.14908042794767137,
+            "8": 0.01214395527950422
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.4153098382205631,
+        "selected_per_bit_error_ratio": {
+          "16": 0.6349900887017721,
+          "4": 0.21748802593561004,
+          "8": 0.5186977445583896
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_042",
+      "transform_sha256": "d27dea61662bc8f078e0169fefe7e52ee5fb548ad509166407eb9c1d1e8c6f3f"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.11.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.11.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.022212153496463265,
+            "4": 0.265470941545179,
+            "8": 0.03248125126449437
+          },
+          "smooth_full": {
+            "16": 0.03560465928479985,
+            "4": 0.11515113942437864,
+            "8": 0.036041394386008584
+          },
+          "smooth_only": {
+            "16": 0.03147706763275106,
+            "4": 0.43241333749092664,
+            "8": 0.07117353578503019
+          },
+          "smooth_rotation1": {
+            "16": 0.03851304311236067,
+            "4": 0.21728763766146497,
+            "8": 0.04581107702946801
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.038512916128254054,
+            "4": 0.21728763766146497,
+            "8": 0.04581107702946801
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_043",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.11.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.11.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.11.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.016019606301930618,
+            "4": 0.13740392997016612,
+            "8": 0.018616645950913138
+          },
+          "smooth_full": {
+            "16": 0.013511001724340712,
+            "4": 0.043785886139599536,
+            "8": 0.013584443229760794
+          },
+          "smooth_only": {
+            "16": 0.014891444024583821,
+            "4": 0.1703716705108913,
+            "8": 0.01678438103356886
+          },
+          "smooth_rotation1": {
+            "16": 0.014046858371682165,
+            "4": 0.10619264689946957,
+            "8": 0.014703564328442156
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.014046850031111441,
+            "4": 0.10619264689946957,
+            "8": 0.014703564328442156
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.580992288193176,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8434041055498612,
+          "4": 0.3186654570149963,
+          "8": 0.7296933757874083
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_044",
+      "transform_sha256": "01f398e4713e5b6c3dd20ae2f00de84fa0f98d3d44857b65f59e93fe8604a937"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.12.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.12.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.024557484497390186,
+            "4": 0.2620405951140756,
+            "8": 0.031137811474193564
+          },
+          "smooth_full": {
+            "16": 0.04800241919110962,
+            "4": 0.15491985890348953,
+            "8": 0.04864953155587714
+          },
+          "smooth_only": {
+            "16": 0.03203866171959976,
+            "4": 0.4768558085235607,
+            "8": 0.07782776093550446
+          },
+          "smooth_rotation1": {
+            "16": 0.05166349048902525,
+            "4": 0.29455722979641913,
+            "8": 0.05935844117541789
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.05166227799268806,
+            "4": 0.29455722979641913,
+            "8": 0.05935844117541789
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_045",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.12.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.12.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.12.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.015060554528125722,
+            "4": 0.15139854539311218,
+            "8": 0.017302559272253194
+          },
+          "smooth_full": {
+            "16": 0.014103197287343758,
+            "4": 0.03054936715023162,
+            "8": 0.014171758472359948
+          },
+          "smooth_only": {
+            "16": 0.014799680402028689,
+            "4": 0.17172081006161294,
+            "8": 0.016832455186302234
+          },
+          "smooth_rotation1": {
+            "16": 0.014371198181603744,
+            "4": 0.0970024233547326,
+            "8": 0.014983745942722735
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01437121176502464,
+            "4": 0.0970024233547326,
+            "8": 0.014983745942722735
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5368960103441247,
+        "selected_per_bit_error_ratio": {
+          "16": 0.936432802723559,
+          "4": 0.20178111401869156,
+          "8": 0.8190556234698831
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_046",
+      "transform_sha256": "c487e2875f826bf375e1067c4415dfd4432eff671c3d21002d1d1d173b7fa33a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.13.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.13.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.014495789354118434,
+            "4": 0.11705894088375661,
+            "8": 0.015639247345862344
+          },
+          "smooth_full": {
+            "16": 0.016808556814190318,
+            "4": 0.07435389998360291,
+            "8": 0.01709465155281522
+          },
+          "smooth_only": {
+            "16": 0.020734010188441343,
+            "4": 0.20326029723358022,
+            "8": 0.027347324063937202
+          },
+          "smooth_rotation1": {
+            "16": 0.02027454655248821,
+            "4": 0.17106353919564207,
+            "8": 0.024471707874293584
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.02027454655248821,
+            "4": 0.17106353919564207,
+            "8": 0.024471707874293584
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_047",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.13.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.13.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.13.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.015538133620063468,
+            "4": 0.22800492140282985,
+            "8": 0.01789142045782825
+          },
+          "smooth_full": {
+            "16": 0.013115367052695876,
+            "4": 0.0371656443118132,
+            "8": 0.013217208985516
+          },
+          "smooth_only": {
+            "16": 0.01639123488134161,
+            "4": 0.26472482846954914,
+            "8": 0.018436993483780664
+          },
+          "smooth_rotation1": {
+            "16": 0.013622158189153917,
+            "4": 0.15864200928571956,
+            "8": 0.014739155738141472
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01362216190425014,
+            "4": 0.15864200928571956,
+            "8": 0.014739155738141472
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.46668587795405714,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8440760887627317,
+          "4": 0.16300369344287285,
+          "8": 0.738745647203932
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_048",
+      "transform_sha256": "7e7efb2964867a3986d70b601bc2c96cfd439735004fd60c7149529b03da5a97"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.14.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.14.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.034180408473933395,
+            "4": 0.14734860446962564,
+            "8": 0.03445508631367642
+          },
+          "smooth_full": {
+            "16": 0.030060230956128378,
+            "4": 0.1302110937595248,
+            "8": 0.03065481286744536
+          },
+          "smooth_only": {
+            "16": 0.0417546232817273,
+            "4": 0.2135665149120163,
+            "8": 0.048498778815674506
+          },
+          "smooth_rotation1": {
+            "16": 0.03634842339272289,
+            "4": 0.17285496893647428,
+            "8": 0.0408676665971004
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0363484366216024,
+            "4": 0.17285496893647428,
+            "8": 0.0408676665971004
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.8842752109345146,
+        "selected_per_bit_error_ratio": {
+          "16": 0.879457920435704,
+          "4": 0.8836941091380777,
+          "8": 0.8897035575057433
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_049",
+      "transform_sha256": "3824292373d93006bb28b4cbb7d2d0edf970cb946207c3e90f29503e701019c4"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.14.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.14.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.14.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.009971801431259293,
+            "4": 0.0963650828562805,
+            "8": 0.012370857500903214
+          },
+          "smooth_full": {
+            "16": 0.010125041428770102,
+            "4": 0.023605788304097104,
+            "8": 0.010172951809475148
+          },
+          "smooth_only": {
+            "16": 0.010616030484940314,
+            "4": 0.15614491379624548,
+            "8": 0.012990224962263234
+          },
+          "smooth_rotation1": {
+            "16": 0.010048532310892493,
+            "4": 0.10231617110446319,
+            "8": 0.01051396693328046
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.010048539527991047,
+            "4": 0.10231617110446319,
+            "8": 0.01051396693328046
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_050",
+      "transform_sha256": "24cc1eb1e3ab4a6b006fc3d4fcd53673cd9ac0059a2b0aeb9c9727f49d117c6a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.15.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.15.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.015071688201532575,
+            "4": 0.06484715131872,
+            "8": 0.017935026348201398
+          },
+          "smooth_full": {
+            "16": 0.004865649031879014,
+            "4": 0.037741901759945906,
+            "8": 0.005028762788562743
+          },
+          "smooth_only": {
+            "16": 0.05137362606368833,
+            "4": 0.09061691651239404,
+            "8": 0.05218280136877648
+          },
+          "smooth_rotation1": {
+            "16": 0.007752270466792843,
+            "4": 0.051074330777871914,
+            "8": 0.0096885449520178
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0077529119201598445,
+            "4": 0.051074330777871914,
+            "8": 0.0096885449520178
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.37487829454385496,
+        "selected_per_bit_error_ratio": {
+          "16": 0.32283371091662094,
+          "4": 0.5820132572122813,
+          "8": 0.280387811588972
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_051",
+      "transform_sha256": "62f827a13ece0e323b5130aab30ea481121a90185df064e8b723918ebf7a714f"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.15.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.15.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.15.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.011696622596408293,
+            "4": 0.07409865757663486,
+            "8": 0.015384325365396856
+          },
+          "smooth_full": {
+            "16": 0.01272138326765333,
+            "4": 0.02699884760199177,
+            "8": 0.012770621573378098
+          },
+          "smooth_only": {
+            "16": 0.012916847450330895,
+            "4": 0.13720682840150733,
+            "8": 0.01646350832953784
+          },
+          "smooth_rotation1": {
+            "16": 0.012616829244899706,
+            "4": 0.08946562073304888,
+            "8": 0.01319995973124713
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01261682073609844,
+            "4": 0.08946562073304888,
+            "8": 0.01319995973124713
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_052",
+      "transform_sha256": "24cc1eb1e3ab4a6b006fc3d4fcd53673cd9ac0059a2b0aeb9c9727f49d117c6a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.16.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.16.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.028560938163586423,
+            "4": 0.13641788632580895,
+            "8": 0.03340062642558462
+          },
+          "smooth_full": {
+            "16": 0.006851168584356354,
+            "4": 0.01979795370044898,
+            "8": 0.006890744670794602
+          },
+          "smooth_only": {
+            "16": 0.04131952029389359,
+            "4": 0.15535791114220862,
+            "8": 0.04458961528481753
+          },
+          "smooth_rotation1": {
+            "16": 0.008087376382338885,
+            "4": 0.035914510108968165,
+            "8": 0.00868513867189016
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.008087391109452741,
+            "4": 0.035914510108968165,
+            "8": 0.00868513867189016
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.1929379114763103,
+        "selected_per_bit_error_ratio": {
+          "16": 0.23987897544245257,
+          "4": 0.14512725738298876,
+          "8": 0.20630585136320514
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_053",
+      "transform_sha256": "0c58dd973761327c98e159eda3e868da1b16ee88b365cc7d6348243b01fe0a8d"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.16.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.16.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.16.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.021824631341829263,
+            "4": 0.2400094988413171,
+            "8": 0.03253878905496703
+          },
+          "smooth_full": {
+            "16": 0.020327740085064112,
+            "4": 0.04888970152642773,
+            "8": 0.020422453915127346
+          },
+          "smooth_only": {
+            "16": 0.025289370130629877,
+            "4": 0.2529565721669151,
+            "8": 0.03373803800368947
+          },
+          "smooth_rotation1": {
+            "16": 0.020385860657917313,
+            "4": 0.11885397450666375,
+            "8": 0.02172389836101054
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.02038592858110711,
+            "4": 0.11885397450666375,
+            "8": 0.02172389836101054
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.491978237424032,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9314127586706953,
+          "4": 0.2036990275903675,
+          "8": 0.6276341101885556
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_054",
+      "transform_sha256": "1d1232461d08329becf22311c55c253471cebb338c0a3633553be2e91cdcb67a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.17.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.17.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.009106337862087333,
+            "4": 0.37123599148715836,
+            "8": 0.013280578601518449
+          },
+          "smooth_full": {
+            "16": 0.004362991918611047,
+            "4": 0.05324966687262251,
+            "8": 0.00443750616471753
+          },
+          "smooth_only": {
+            "16": 0.011524786920480366,
+            "4": 0.3671050465799336,
+            "8": 0.01959821085163983
+          },
+          "smooth_rotation1": {
+            "16": 0.005863220194094775,
+            "4": 0.3681059175498368,
+            "8": 0.008229045569385201
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.005863315831222079,
+            "4": 0.3681059175498368,
+            "8": 0.008229045569385201
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.28423429710299486,
+        "selected_per_bit_error_ratio": {
+          "16": 0.4791159722697761,
+          "4": 0.14343885855276642,
+          "8": 0.334135002537477
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_055",
+      "transform_sha256": "8d9c8922aba9aaad6bd602a89c44ca30b7cce58f5f9622522944a8149fdfa3cd"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.17.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.17.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.17.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.014226583147851685,
+            "4": 0.34355359411667735,
+            "8": 0.021815057359983275
+          },
+          "smooth_full": {
+            "16": 0.0087103648152901,
+            "4": 0.03548853958373261,
+            "8": 0.008795272823037943
+          },
+          "smooth_only": {
+            "16": 0.01925859653201531,
+            "4": 0.2773147414436643,
+            "8": 0.021599647495520295
+          },
+          "smooth_rotation1": {
+            "16": 0.009313650253914129,
+            "4": 0.16891960346408127,
+            "8": 0.00997095176041992
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0093136744669755,
+            "4": 0.16891960346408127,
+            "8": 0.00997095176041992
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.2943342323481904,
+        "selected_per_bit_error_ratio": {
+          "16": 0.6122597903352096,
+          "4": 0.10329840872420047,
+          "8": 0.40317440737844046
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_056",
+      "transform_sha256": "801b143a831eaeecc47e066b84ea65e110700c8d45f611d7f542b1e9aa7312e3"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.2.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.2.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.015205387195963295,
+            "4": 0.05615757786099269,
+            "8": 0.014318902320485868
+          },
+          "smooth_full": {
+            "16": 0.022037878924931163,
+            "4": 0.1824526815108048,
+            "8": 0.02265651957963242
+          },
+          "smooth_only": {
+            "16": 0.03231431938795771,
+            "4": 0.28154717939676294,
+            "8": 0.034683784180148725
+          },
+          "smooth_rotation1": {
+            "16": 0.021870285426419882,
+            "4": 0.2634538563821702,
+            "8": 0.029111013629427213
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.0218699633673833,
+            "4": 0.2634538563821702,
+            "8": 0.029111013629427213
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_057",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.2.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.2.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.2.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.006015994442284192,
+            "4": 0.08566146786810419,
+            "8": 0.0062957204812571915
+          },
+          "smooth_full": {
+            "16": 0.0053902500906095495,
+            "4": 0.014341595774459133,
+            "8": 0.005420573447044742
+          },
+          "smooth_only": {
+            "16": 0.006493297575295051,
+            "4": 0.05146272531079571,
+            "8": 0.006609334842557242
+          },
+          "smooth_rotation1": {
+            "16": 0.0060332534778222814,
+            "4": 0.03255132808183049,
+            "8": 0.0061132563256688765
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.006033311759238048,
+            "4": 0.03255132808183049,
+            "8": 0.0061132563256688765
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5054805119845202,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8959865475811417,
+          "4": 0.16742178404579017,
+          "8": 0.8609933466999012
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_058",
+      "transform_sha256": "2fb68b76edad2a898dcbe7dc18d46f22b07e8a39e87b1c2e84ac9548ada68647"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.3.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.3.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.017323823803496625,
+            "4": 0.2327316558817185,
+            "8": 0.023915588064926677
+          },
+          "smooth_full": {
+            "16": 0.019446672745243934,
+            "4": 0.12695234672953676,
+            "8": 0.019890652793862096
+          },
+          "smooth_only": {
+            "16": 0.02115525903977488,
+            "4": 0.26327091089269544,
+            "8": 0.028420690872767457
+          },
+          "smooth_rotation1": {
+            "16": 0.020597875935007174,
+            "4": 0.32459431520200804,
+            "8": 0.02667516193104581
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.020597757871795578,
+            "4": 0.32459431520200804,
+            "8": 0.02667516193104581
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_059",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.3.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.3.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.3.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.011031837132841475,
+            "4": 0.08235286644330121,
+            "8": 0.012582635164070861
+          },
+          "smooth_full": {
+            "16": 0.00942694318557497,
+            "4": 0.027241548066049507,
+            "8": 0.009472768284881514
+          },
+          "smooth_only": {
+            "16": 0.010804725280039024,
+            "4": 0.0671727260135866,
+            "8": 0.01169762663507871
+          },
+          "smooth_rotation1": {
+            "16": 0.01000833437452323,
+            "4": 0.07015460023068745,
+            "8": 0.01042503666630721
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01000836637831104,
+            "4": 0.07015460023068745,
+            "8": 0.01042503666630721
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5970267731743792,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8545216061530877,
+          "4": 0.3307905267001839,
+          "8": 0.7528445481698913
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_060",
+      "transform_sha256": "fd80dc195f245aa696cb6ce939fa96cf693020c59055d523ee2f17697e7dcc59"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.4.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.4.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.014160290704615119,
+            "4": 0.2284161735503765,
+            "8": 0.04464461707915724
+          },
+          "smooth_full": {
+            "16": 0.013623737342709042,
+            "4": 0.13750547912977,
+            "8": 0.01438959992458234
+          },
+          "smooth_only": {
+            "16": 0.01504787658419442,
+            "4": 0.24004631764324408,
+            "8": 0.03402577580532699
+          },
+          "smooth_rotation1": {
+            "16": 0.01448259578437146,
+            "4": 0.29301567939721745,
+            "8": 0.03254795273261937
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.014482549303114189,
+            "4": 0.29301567939721745,
+            "8": 0.03254795273261937
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5715211242678476,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9621085913348373,
+          "4": 0.6019953709602073,
+          "8": 0.3223143318503287
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_061",
+      "transform_sha256": "d8e897fdcd988e4112e7c4e49fa5aacb0736fb8a25fd0047a18f7c0b5bb48d50"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.4.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.4.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.4.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.011177730927140498,
+            "4": 0.08143657111252978,
+            "8": 0.012889305672454679
+          },
+          "smooth_full": {
+            "16": 0.009383220101442977,
+            "4": 0.023593917401266446,
+            "8": 0.009430806670560508
+          },
+          "smooth_only": {
+            "16": 0.011389926986425384,
+            "4": 0.06876643514799115,
+            "8": 0.012274169204448524
+          },
+          "smooth_rotation1": {
+            "16": 0.010167981989611989,
+            "4": 0.0649686674030188,
+            "8": 0.010539436722287583
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.010168007264086037,
+            "4": 0.0649686674030188,
+            "8": 0.010539436722287583
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5624700239155063,
+        "selected_per_bit_error_ratio": {
+          "16": 0.8394566090922537,
+          "4": 0.28972140009019,
+          "8": 0.7316768575606661
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_062",
+      "transform_sha256": "a9f35a6d8b30c7f920f7fb33316c98246d0eab927b6a7bd023f5a216dd95aeb2"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.5.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.5.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.017176997125784486,
+            "4": 0.12113121695097614,
+            "8": 0.02137118087286524
+          },
+          "smooth_full": {
+            "16": 0.02549464689412401,
+            "4": 0.1604969155058014,
+            "8": 0.026422903571540153
+          },
+          "smooth_only": {
+            "16": 0.02639943524063302,
+            "4": 0.26375955468270984,
+            "8": 0.0392157239640083
+          },
+          "smooth_rotation1": {
+            "16": 0.02636605860978329,
+            "4": 0.26299486885834905,
+            "8": 0.043254286762279395
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.026365892708687257,
+            "4": 0.26299486885834905,
+            "8": 0.043254286762279395
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_063",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.5.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.5.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.5.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.011651177655240097,
+            "4": 0.08353050312554178,
+            "8": 0.01347925886226022
+          },
+          "smooth_full": {
+            "16": 0.01059510252782515,
+            "4": 0.03140831466373293,
+            "8": 0.010657382910866814
+          },
+          "smooth_only": {
+            "16": 0.012085547387128857,
+            "4": 0.07365941579438391,
+            "8": 0.01312829906823313
+          },
+          "smooth_rotation1": {
+            "16": 0.011218343981704118,
+            "4": 0.06078466044340429,
+            "8": 0.011681258797982087
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.011218363674759924,
+            "4": 0.06078466044340429,
+            "8": 0.011681258797982087
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6466061194958358,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9093589370392976,
+          "4": 0.3760101219135236,
+          "8": 0.7906505112611043
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_064",
+      "transform_sha256": "4753a0c1e0f2ba2cfc4b836d5d052da41542a56e0aca14bffc23b1ec5558a1a5"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.6.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.6.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.02217417265832759,
+            "4": 0.29149998358449064,
+            "8": 0.027364719787255
+          },
+          "smooth_full": {
+            "16": 0.03244074411503989,
+            "4": 0.25528438228438227,
+            "8": 0.03351249220263305
+          },
+          "smooth_only": {
+            "16": 0.034316404839292165,
+            "4": 0.48103647526182736,
+            "8": 0.05641292393052957
+          },
+          "smooth_rotation1": {
+            "16": 0.03397624470599823,
+            "4": 0.5570369348960899,
+            "8": 0.04777385994287403
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.03397600873305099,
+            "4": 0.5570369348960899,
+            "8": 0.04777385994287403
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_065",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.6.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.6.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.6.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.012997412598516124,
+            "4": 0.0668047143393285,
+            "8": 0.016491166026732874
+          },
+          "smooth_full": {
+            "16": 0.015330895089350155,
+            "4": 0.04027716230260689,
+            "8": 0.015404648661912873
+          },
+          "smooth_only": {
+            "16": 0.014473397940183031,
+            "4": 0.08841993129131903,
+            "8": 0.018189497387337973
+          },
+          "smooth_rotation1": {
+            "16": 0.015357014492335229,
+            "4": 0.08121433932850255,
+            "8": 0.016305793325442422
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.015357007275036808,
+            "4": 0.08121433932850255,
+            "8": 0.016305793325442422
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_066",
+      "transform_sha256": "24cc1eb1e3ab4a6b006fc3d4fcd53673cd9ac0059a2b0aeb9c9727f49d117c6a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.7.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.7.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.07396929331714311,
+            "4": 0.172231012707141,
+            "8": 0.14541481175155507
+          },
+          "smooth_full": {
+            "16": 0.11571817596295868,
+            "4": 0.16702227041918788,
+            "8": 0.11835113206882246
+          },
+          "smooth_only": {
+            "16": 0.07730633886358479,
+            "4": 0.16686921190748077,
+            "8": 0.15461483198418238
+          },
+          "smooth_rotation1": {
+            "16": 0.11845741518835046,
+            "4": 0.1749680590341386,
+            "8": 0.14388989725720383
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.1184574634900772,
+            "4": 0.1749680590341386,
+            "8": 0.14388989725720383
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_067",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.7.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.7.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.7.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.013611996647761257,
+            "4": 0.06942127516312618,
+            "8": 0.017228160825916935
+          },
+          "smooth_full": {
+            "16": 0.013135450188576623,
+            "4": 0.028566638237282484,
+            "8": 0.013192302423067716
+          },
+          "smooth_only": {
+            "16": 0.01605107982907147,
+            "4": 0.06752986970110185,
+            "8": 0.017655645751819497
+          },
+          "smooth_rotation1": {
+            "16": 0.013522529392326286,
+            "4": 0.05543602504978359,
+            "8": 0.014156204503511193
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.013522535989025024,
+            "4": 0.05543602504978359,
+            "8": 0.014156204503511193
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.6724455428774021,
+        "selected_per_bit_error_ratio": {
+          "16": 0.9649907011060709,
+          "4": 0.41149688146978813,
+          "8": 0.7657406124989306
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_068",
+      "transform_sha256": "64b65496752acb0613720b878f3646d85523d0551fc661fbc481a1862406cfde"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.8.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.8.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.012838119707977913,
+            "4": 0.2195727277181545,
+            "8": 0.017861621798208188
+          },
+          "smooth_full": {
+            "16": 0.020450721503856434,
+            "4": 0.18903520064269266,
+            "8": 0.02131228569592835
+          },
+          "smooth_only": {
+            "16": 0.020750055294957284,
+            "4": 0.37586227776858444,
+            "8": 0.039645941246132244
+          },
+          "smooth_rotation1": {
+            "16": 0.02074066179685846,
+            "4": 0.4798731440077138,
+            "8": 0.03884764268987953
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.02074055057136967,
+            "4": 0.4798731440077138,
+            "8": 0.03884764268987953
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_069",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.8.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.8.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.8.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.015559473537777471,
+            "4": 0.08314942189525336,
+            "8": 0.01831099704079392
+          },
+          "smooth_full": {
+            "16": 0.018053322052719582,
+            "4": 0.0419281702496653,
+            "8": 0.018121179123693994
+          },
+          "smooth_only": {
+            "16": 0.01726749526594972,
+            "4": 0.09915146371283637,
+            "8": 0.019755976470061866
+          },
+          "smooth_rotation1": {
+            "16": 0.01869716298632263,
+            "4": 0.0876496381020314,
+            "8": 0.019501652671022253
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.018697148964611186,
+            "4": 0.0876496381020314,
+            "8": 0.019501652671022253
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_070",
+      "transform_sha256": "24cc1eb1e3ab4a6b006fc3d4fcd53673cd9ac0059a2b0aeb9c9727f49d117c6a"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.9.mlp.down_proj": {
+      "block_size": 32,
+      "input_features": 16384,
+      "kind": "linear",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.9.mlp.down_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.011430674007100945,
+            "4": 0.2156990280058021,
+            "8": 0.01847030669602118
+          },
+          "smooth_full": {
+            "16": 0.018251312508620783,
+            "4": 0.125663746436027,
+            "8": 0.01879606904828979
+          },
+          "smooth_only": {
+            "16": 0.019818838252295405,
+            "4": 0.32115805947195586,
+            "8": 0.03473679979905195
+          },
+          "smooth_rotation1": {
+            "16": 0.018996561340064163,
+            "4": 0.320824600761071,
+            "8": 0.028346720697683937
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.01899653581094166,
+            "4": 0.320824600761071,
+            "8": 0.028346720697683937
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "identity",
+        "selected_geometric_error_ratio": 1.0,
+        "selected_per_bit_error_ratio": {
+          "16": 1.0,
+          "4": 1.0,
+          "8": 1.0
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_071",
+      "transform_sha256": "f788f9c88843e454eadc9ee0bd7b75deacfecf7f3c494ad960c39e74cd35d980"
+    },
+    "paligemma_with_expert.paligemma.model.language_model.layers.9.mlp.gate_up_proj": {
+      "block_size": 32,
+      "input_features": 2048,
+      "kind": "gate_up_proj",
+      "members": [
+        "paligemma_with_expert.paligemma.model.language_model.layers.9.mlp.gate_proj",
+        "paligemma_with_expert.paligemma.model.language_model.layers.9.mlp.up_proj"
+      ],
+      "observed_calls": 40,
+      "observed_rows": 38720,
+      "retained_rows": 2048,
+      "selection": {
+        "activation_bits": [
+          16,
+          8,
+          4
+        ],
+        "candidate_errors": {
+          "identity": {
+            "16": 0.016634365274431337,
+            "4": 0.10190441592611557,
+            "8": 0.0206600000309384
+          },
+          "smooth_full": {
+            "16": 0.012570710988998968,
+            "4": 0.0298008053265316,
+            "8": 0.01262973392728062
+          },
+          "smooth_only": {
+            "16": 0.014544032703766375,
+            "4": 0.10749256069616701,
+            "8": 0.017266950223540984
+          },
+          "smooth_rotation1": {
+            "16": 0.013145159543800045,
+            "4": 0.10398350397702072,
+            "8": 0.013767549668837585
+          },
+          "smooth_rotation1_permutation": {
+            "16": 0.013145156090853703,
+            "4": 0.10398350397702072,
+            "8": 0.013767549668837585
+          }
+        },
+        "execution_semantics": "native_integer",
+        "maximum_per_bit_regression": 1.01,
+        "objective": "local_linear_output_relative_squared_error",
+        "selected": "smooth_full",
+        "selected_geometric_error_ratio": 0.5131182906903816,
+        "selected_per_bit_error_ratio": {
+          "16": 0.7557072831820877,
+          "4": 0.29243880214316004,
+          "8": 0.611313354712854
+        },
+        "uses_policy_action_target": false,
+        "uses_residual_target": false,
+        "uses_task_outcome": false
+      },
+      "stage": "prefix",
+      "tensor_prefix": "transform_072",
+      "transform_sha256": "42edbff0ce4d777fc6b93061644fa7ea7d9af4e76866a292db0462c131e49ad8"
+    }
+  },
+  "quantvla_reference_commit": "9e435e56aac4e743526557e5d9ba6e4fddd6ccca",
+  "schema_version": "dyq-quantvla-quant-only-transform-v1",
+  "selection_summary": {
+    "counts": {
+      "identity": 16,
+      "smooth_full": 55,
+      "smooth_only": 1
+    },
+    "forbidden_targets": [
+      "policy_action",
+      "task_outcome",
+      "residual_error"
+    ],
+    "group_count": 72,
+    "selection_target": "local_quantized_linear_output_error_only"
+  },
+  "tensor_file": "quantvla_quant_only.transforms.safetensors",
+  "tensor_file_sha256": "37561a7310a2571bb71f41bf2ba1c0a31fb95e07b65725d4c1a094ce642a9a8c"
+}

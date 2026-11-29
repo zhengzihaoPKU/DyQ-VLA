@@ -1,0 +1,128 @@
+{
+  "validation": "duquant-first-run-clean-environments-v1",
+  "date": "2026-11-04",
+  "status": "passed",
+  "environment": {
+    "gpu": "NVIDIA A100-PCIE-40GB",
+    "cuda_toolkit": "12.6",
+    "policy_python": "3.11.15",
+    "libero_python": "3.8.20",
+    "source": "fresh copy of intended candidate files; fresh network fetches of all pinned upstream sources",
+    "policy_dependencies": "fresh uv environment from pinned OpenPI uv.lock plus fixed test/build packages",
+    "client_dependencies": "fresh uv environment from requirements/reproduction-client.txt",
+    "policy_dependency_check_packages": 207,
+    "client_dependency_check_packages": 64,
+    "reused_infrastructure": [
+      "host NVIDIA driver, CUDA toolkit and system libraries",
+      "uv-managed CPython interpreters"
+    ],
+    "reused_existing_python_package_directories": false,
+    "reused_existing_model_or_tokenizer_cache": false,
+    "reused_existing_quantized_weights": false,
+    "reused_existing_compiled_extension": false
+  },
+  "public_download": {
+    "checkpoint_source": "gs://openpi-assets/checkpoints/pi05_libero",
+    "credentials": "anonymous",
+    "respects_proxy_environment": true,
+    "checkpoint_files": 16,
+    "checkpoint_bytes": 12439085481,
+    "all_remote_sizes_and_crc32c_verified": true,
+    "md5_verified_where_available": true,
+    "checkpoint_download_seconds": 364.97,
+    "tokenizer_source": "gs://big_vision/paligemma_tokenizer.model",
+    "tokenizer_bytes": 4264023,
+    "tokenizer_size_crc32c_md5_verified": true
+  },
+  "checkpoint_conversion": {
+    "source": "new anonymous public download",
+    "precision": "bfloat16",
+    "file_sha256": "f1a4f7c3e45acc997697b65c312f52e5dcb23579264271520d89ae762afd73a6",
+    "inference_tensor_fingerprint": {
+      "excluded_value_tensors": [
+        "paligemma_with_expert.gemma_expert.lm_head.weight"
+      ],
+      "schema": "dyq-pi05-inference-tensors-v1",
+      "sha256": "11ba5444c58a8f59f69110027d0433b03f261eaed55d63d7f4d8b679872bf1b0"
+    },
+    "normalization_assets_copied": true,
+    "elapsed_seconds": 77.22
+  },
+  "weight_reconstruction": {
+    "quantization_method": "quantvla_quant_only_duquant",
+    "weight_scale_constraint": "power_of_two",
+    "frozen_calibration": "config/quantization/pi05_libero_duquant",
+    "sha256": "8345ea3ee180455364be9069a309c35a38e7111a35718eed7b9fb0523565c878",
+    "matches_frozen_binary": true,
+    "bytes": 1022386176,
+    "transform_group_count": 72,
+    "transform_selection_counts": {
+      "smooth_full": 55,
+      "identity": 16,
+      "smooth_only": 1
+    },
+    "elapsed_seconds": 86.82
+  },
+  "native_build": {
+    "clean_pinned_dependencies_with_included_patches": true,
+    "elapsed_seconds": 437.68,
+    "extension_sha256": "9750511f54b74f3e1ef3fec49761a100c1df1f09212f830b560f82caef39a8d7"
+  },
+  "automated_tests": {
+    "source_cpu_passed": 127,
+    "source_cpu_seconds": 5.84,
+    "native_cuda_passed": 250,
+    "native_cuda_seconds": 8.93,
+    "interrupted_download_raises_without_valid_cache_entry": true,
+    "wrong_checkpoint_rejected_by_actual_w4_server_before_policy_load": true
+  },
+  "fresh_client_render": {
+    "suite": "libero_spatial",
+    "task_id": 0,
+    "init_index": 0,
+    "dummy_steps": 10,
+    "success": true
+  },
+  "graph_capture_reference": {
+    "newly_collected": true,
+    "suite": "libero_spatial",
+    "task_id": 0,
+    "init_index": 0,
+    "bf16_episode_success": true,
+    "observations": 17
+  },
+  "dyq_closed_loop": {
+    "suite": "libero_10",
+    "task_id": 0,
+    "init_index": 0,
+    "selector": "dyq_clean",
+    "profile": "dyq_method/configs/libero_controller_profile.json",
+    "success": true,
+    "success_step": 259,
+    "replans": 52,
+    "plan_counts": {
+      "P8F4": 33,
+      "P4F4": 19
+    },
+    "precision_transitions": 14,
+    "launcher_exit_code": 0,
+    "launcher_elapsed_seconds": 83.14
+  },
+  "first_run_issues_fixed": [
+    "Undeclared bddl dependency future is explicitly pinned in the client requirements.",
+    "Public gcsfs downloads use anonymous access and respect the existing proxy environment.",
+    "OpenPI background download exceptions propagate instead of promoting incomplete files into the cache.",
+    "The W4 server validates the supplied BF16 checkpoint hash against the archive before loading the policy.",
+    "Setup documentation uses locked separate interpreters, explicit asset paths and bundled integration patches."
+  ],
+  "observed_nonfatal_logs": [
+    "The TCP readiness probe opens without a WebSocket handshake and produces a rejected-empty-request log.",
+    "LIBERO emits missing demonstration-dataset/private-macro and dependency deprecation warnings; evaluation uses included task assets and initial states.",
+    "At process shutdown the shared-memory resource tracker warns about a segment already removed by the peer."
+  ],
+  "limitations": [
+    "Validated one supported Linux A100 SM80 / CUDA 12.6 environment; not a clean operating-system installation or a portability claim for other GPUs.",
+    "Frozen calibration parameters were reused as documented; calibration fitting was not repeated.",
+    "One BF16 reference episode and one DyQ episode were run; the full 500-pair evaluation, official JAX baseline and published performance claims were not revalidated."
+  ]
+}

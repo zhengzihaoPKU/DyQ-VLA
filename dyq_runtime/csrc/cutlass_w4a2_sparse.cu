@@ -2,8 +2,8 @@
 #include "cutlass/gemm/device/gemm_sparse_with_visitor.h"
 #include "cutlass/epilogue/threadblock/fusion/visitors.hpp"
 
- 
- 
+// Keep CUTLASS's legacy fusion templates ahead of PyTorch headers to avoid
+// unqualified-symbol collisions during two-phase lookup.
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -208,10 +208,10 @@ __device__ __forceinline__ float exact_rms_inverse_from_cached(
   return reductions[0];
 }
 
- 
- 
- 
- 
+// One CTA owns one token row.  It reads the BF16 activation once and fuses
+// the exact PI0.5 RMS reduction, model-visible BF16 affine boundary, ternary
+// quantization, 4:8 selection and CUTLASS metadata reorder.  Padded rows are
+// initialized in the same launch so graph capture needs no memset node.
 template <typename WeightT>
 __device__ __forceinline__ float load_rms_weight(
     const WeightT* weight, int column) {
@@ -391,10 +391,10 @@ CUTLASS_DEVICE int quantize_ternary(float value, float scale) {
   return max(-1, min(1, __float2int_rn(value / scale)));
 }
 
- 
- 
- 
- 
+// One warp processes 64 contiguous activations.  Lanes 0..7 each compress
+// one group of eight values into four signed INT4 values.  The selected pair
+// indices form one metadata nibble; lane 0 writes all eight nibbles in the
+// exact ColumnMajorInterleaved layout consumed by mma.sp.
 __global__ void sparse_a2_pack_kernel(
     const __nv_bfloat16* input, float* scale,
     std::uint8_t* packed, ElementE* metadata,
@@ -484,8 +484,8 @@ __global__ void sparse_a2_pack_kernel(
     }
   }
 
-   
-   
+  // Every lane participates in each shuffle named by the full warp mask;
+  // lane zero alone commits the gathered selector word.
   std::uint32_t metadata_word = 0;
   CUTLASS_PRAGMA_UNROLL
   for (int group = 0; group < 8; ++group) {
@@ -651,7 +651,7 @@ void launch_sparse_gemm(
       "sparse W4A2 launch failed: ", cutlassGetStatusString(launched));
 }
 
-}   
+}  // namespace dyq_w4a2_sparse_internal
 
 using namespace dyq_w4a2_sparse_internal;
 

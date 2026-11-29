@@ -69,10 +69,10 @@ __device__ __forceinline__ void wait_async_prior() {
   asm volatile("cp.async.wait_group %0;\n" : : "n"(Pending));
 }
 
- 
- 
- 
- 
+// Fixed-shape PI0.5 Flow kernel. A single warp computes the ten live rows in
+// an M16 sparse Tensor Core tile. CUTLASS's threadblock mainloop pads this case
+// to M32; the warp primitive avoids that second, entirely dead, instruction
+// row while preserving the exact INT32 accumulation.
 __global__ void warp_w4a2_m16_kernel(
     const Element* packed_a, const float* input_scale,
     const ElementE* reordered_metadata, const Element* packed_b,
@@ -88,9 +88,9 @@ __global__ void warp_w4a2_m16_kernel(
   const LayoutA shared_layout_a = LayoutA::packed({kTileM, kCompressedK});
   const LayoutB shared_layout_b = LayoutB::packed({kTileK, kTileN});
 
-   
-   
-   
+  // CUTLASS's const subbyte TensorRef selects a different storage word type
+  // than its mutable counterpart.  These refs are read-only in this kernel;
+  // retaining the mutable wrapper keeps the canonical UINT8 nibble storage.
   const auto* global_a_bytes =
       reinterpret_cast<const std::uint8_t*>(packed_a);
   const auto* global_b_bytes =
@@ -100,9 +100,9 @@ __global__ void warp_w4a2_m16_kernel(
   auto* shared_e_bytes = reinterpret_cast<std::uint8_t*>(storage.e.data());
 
   auto issue_tile = [&](int stage, int k_origin) {
-     
-     
-     
+    // Both CUTLASS crosswise layouts preserve each aligned 128-bit access as
+    // a unit and only permute those units. Move one full unit per instruction
+    // instead of assigning individual INT4 subbyte references.
     constexpr int kElementsPerVector = 32;
     constexpr int kBytesPerVector = 16;
     constexpr int kAVectorsPerRow = kCompressedK / kElementsPerVector;
@@ -136,8 +136,8 @@ __global__ void warp_w4a2_m16_kernel(
           global_b_bytes + source_byte);
     }
 
-     
-     
+    // The global metadata is already in CUTLASS's reordered layout. A K256
+    // tile spans four adjacent K64 columns and is one contiguous 16x4 block.
     const int metadata_offset = (k_origin / kTileK) * kMetadataWords;
     constexpr int kMetadataVectors = kMetadataWords * sizeof(ElementE) / 16;
     for (int vector = lane; vector < kMetadataVectors; vector += 32) {
@@ -201,9 +201,9 @@ __global__ void warp_w4a2_m16_kernel(
   }
   wait_async();
 
-   
-   
-   
+  // SM80 m16n8 accumulators are lane-mapped as two adjacent columns for row
+  // lane/4 and the same two columns for row lane/4+8.  Store and scale the
+  // registers directly, avoiding a 4-KiB shared-memory round trip.
   const int row0 = lane >> 2;
   const int column_pair = (lane & 3) * 2;
   CUTLASS_PRAGMA_UNROLL
@@ -229,7 +229,7 @@ __global__ void warp_w4a2_m16_kernel(
   }
 }
 
-}   
+}  // namespace dyq_w4a2_m16_internal
 
 void warp_w4a2_m16_scaled_out_cuda(
     torch::Tensor packed_input, torch::Tensor input_scale,

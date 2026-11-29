@@ -17,16 +17,16 @@ constexpr int kMaxWarps = 32;
 
 __device__ __forceinline__ __nv_bfloat16 gelu_tanh_bf16(__nv_bfloat16 input) {
   const float x = __bfloat162float(input);
-   
-   
+  // Matches aten::gelu(..., approximate="tanh") before the model-visible
+  // BF16 materialization. Keep explicit operations so fast-math is not used.
   const float inner = 0.7978845608028654f * (x + 0.044715f * x * x * x);
   return __float2bfloat16_rn(0.5f * x * (1.0f + tanhf(inner)));
 }
 
- 
- 
- 
- 
+// SM80 hardware approximation used only by an explicitly selected
+// performance Oracle.  The production QDQ path continues to call tanhf().
+// Keeping this device function separate makes it impossible for nvcc to
+// silently substitute the approximation into the exact path.
 __device__ __forceinline__ __nv_bfloat16 gelu_tanh_bf16_approx(
     __nv_bfloat16 input) {
   const float x = __bfloat162float(input);
@@ -36,19 +36,19 @@ __device__ __forceinline__ __nv_bfloat16 gelu_tanh_bf16_approx(
   return __float2bfloat16_rn(0.5f * x * (1.0f + approximate));
 }
 
- 
- 
- 
- 
- 
- 
+// A GateUp projection is materialized as BF16 before tanh-GELU, so the
+// activation has exactly 2^16 possible input bit patterns.  Build the table
+// with the same device function and BF16 rounding as the production path.
+// The 128 KiB table is read-only after initialization and fits comfortably in
+// A100 L2.  This is opt-in until full-model timing proves that replacing SFU
+// work with the lookup is profitable.
 __device__ __nv_bfloat16 gelu_tanh_bf16_lut[1 << 16];
- 
- 
- 
- 
- 
- 
+// One bit per BF16 input records whether SM80 tanh.approx changes the
+// model-visible BF16 GELU result.  The hot path can therefore use the SFU
+// approximation for every exact code and consult the exact LUT only for the
+// exceptional codes.  Both tables are generated on the GPU with the same
+// device functions used below, so the hybrid path is exact for all 2^16 BF16
+// inputs rather than merely for a calibration sample.
 __device__ std::uint32_t gelu_tanh_approx_mismatch_mask[1 << 11];
 
 __global__ void initialize_gelu_tanh_bf16_lut_kernel() {
@@ -75,9 +75,9 @@ __global__ void initialize_gelu_tanh_bf16_lut_kernel() {
   }
 }
 
- 
- 
- 
+// Diagnostic-only exhaustive BF16 GELU surface. This lets the offline
+// tournament inspect the exact-vs-SM80-approx mismatch set before any
+// predicate is admitted to a production epilogue.
 __global__ void gelu_tanh_bf16_exact_approx_kernel(
     const __nv_bfloat16* input, __nv_bfloat16* exact,
     __nv_bfloat16* approximate, std::int64_t count) {
@@ -113,12 +113,12 @@ __device__ __forceinline__ __nv_bfloat16 gelu_tanh_bf16_hybrid_exact(
   return gelu_tanh_bf16_approx(input);
 }
 
- 
- 
- 
- 
- 
- 
+// Exhaustive comparison over all 65,536 BF16 inputs shows that SM80's
+// tanh.approx changes the model-visible BF16 GELU result for exactly 60
+// input codes.  Encode that complete set in immediates, so the common path
+// needs no LUT/mask memory access while exceptional codes fall back to the
+// original tanhf implementation.  This is exact over the full BF16 domain,
+// not a calibration-set shortcut.
 __device__ __forceinline__ __nv_bfloat16
 gelu_tanh_bf16_immediate_hybrid_exact(__nv_bfloat16 input) {
   union {
@@ -146,13 +146,13 @@ void ensure_gelu_tanh_bf16_lut(cudaStream_t stream) {
   });
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed-shape SigLIP uses tanh-GELU on a 256x4304 BF16 activation 81 times
+// per inference (three cameras x 27 layers).  ATen materializes a second
+// tensor for this pointwise operation.  This kernel is deliberately safe for
+// input == output, preserving the model-visible BF16 rounding while removing
+// that allocation and exposing several independent tanh operations per
+// thread.  Variants are retained for an SM80 ILP tournament; production picks
+// one before CUDA Graph capture and never dispatches dynamically.
 template <int Items>
 __global__ void gelu_tanh_bf16_inplace_kernel(
     const __nv_bfloat16* input, __nv_bfloat16* output, std::int64_t count) {
@@ -208,8 +208,8 @@ __global__ void gate_up_quantize_single_read_kernel(
       gate = gate_up[row * input_columns + column];
       up = gate_up[row * input_columns + columns + column];
     }
-     
-     
+    // PyTorch BF16 GELU produces BF16, then the BF16 pointwise multiply is
+    // materialized before Down. Preserve both visible rounding boundaries.
     static_assert(!(UseGeluLut && UseGeluApprox));
     __nv_bfloat16 activated;
     if constexpr (UseGeluApprox) {
@@ -305,18 +305,18 @@ __global__ void gate_up_product_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Exact product boundary for Gate and Up projections that were launched on
+// independent CUDA streams.  PyTorch exposes two BF16 materialization points:
+// GELU(gate) is rounded to BF16 first, then the multiply is rounded to BF16.
+// Preserve both boundaries explicitly while eliminating the two pointwise
+// launches and the temporary activated tensor.
 __global__ void gate_up_product_separate_bf16_kernel(
     const __nv_bfloat16* gate, const __nv_bfloat16* up,
     __nv_bfloat16* product, std::int64_t count) {
-   
-   
-   
-   
+  // A row-per-CTA launch provides only ten CTAs for the fixed Flow shape and
+  // severely under-fills A100 while executing tanhf.  Flatten the independent
+  // pointwise work so the exact implementation exposes the same device-wide
+  // parallelism as ATen's two kernels.
   for (std::int64_t index =
            static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
        index < count;
@@ -327,11 +327,11 @@ __global__ void gate_up_product_separate_bf16_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Exact A8 GateUp producer for the dual-INT4 Down mainloop.  It preserves the
+// same BF16 GELU/product materialization, row absmax, scale, and INT8 rounding
+// as gate_up_quantize_single_read_kernel, but writes q=low_u4+16*high_s4
+// directly.  The two packed planes occupy exactly the bytes of one INT8
+// activation, so no carrier expansion or conversion kernel is introduced.
 template <int MaxColumns, bool Interleaved, bool PowerOfTwoScale = false>
 __global__ void gate_up_quantize_dual_int4_single_read_kernel(
     const __nv_bfloat16* gate_up, std::uint8_t* low_plane,
@@ -415,12 +415,12 @@ __global__ void gate_up_quantize_dual_int4_single_read_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// The exact dual-INT4 GateUp mainloop stores logical [N,M] contiguously.
+// Fuse its otherwise-expensive layout recovery with GELU(gate)*up. Each CTA
+// reads a coalesced 32-channel x 32-row tile from [N,M], computes the two
+// model-visible BF16 roundings, transposes through shared memory, and writes
+// the compact row-major [M,H] product. One exact maximum per row/tile is
+// emitted for the following deterministic A8 quantization kernel.
 constexpr int kPrefixRows = 544;
 constexpr int kPrefixProductColumns = 16384;
 constexpr int kTransposeTile = 32;
@@ -543,11 +543,11 @@ __global__ void gate_up_product_tile_max_quantize_int8_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Final exact stage for the fused dual-plane GateUp producer.  The preceding
+// GEMM epilogue has already materialized the model-visible BF16 product and
+// one maximum for each 64-product output tile.  Reduce those 256 maxima in a
+// deterministic single CTA per row and emit the lossless U4/S4 encoding of
+// the exact signed INT8 QDQ code used by Prefix Down.
 __global__ void gate_up_product_tile_max_quantize_dual_int4_kernel(
     const __nv_bfloat16* product, const float* tile_max,
     std::uint8_t* low_plane, std::uint8_t* high_plane, float* scales) {
@@ -612,13 +612,13 @@ __global__ void gate_up_product_tile_max_quantize_dual_int4_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed M544/H16384 compact-product producer for Prefix Down.  The dual-INT4
+// GateUp epilogue has already computed the exact BF16 GELU*Up product and 256
+// deterministic tile maxima per row.  Each thread loads eight adjacent BF16
+// pairs once and keeps them in registers while the row scale is reduced.  The
+// old kernel read one pair per loop iteration after the reduction, creating a
+// long dependency/memory issue chain; this version has the same scale,
+// rounding, clipping and U4/S4 encoding with no second product read.
 template <int Threads, bool ReciprocalScale = false>
 __global__ void
 gate_up_product_tile_max_quantize_dual_int4_register_kernel(
@@ -706,11 +706,11 @@ gate_up_product_tile_max_quantize_dual_int4_register_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Diagnostic exact-A8 specialization for the two frozen interleaved pi0.5
+// GateUp shapes.  Multiple independent GELUs are issued per loop iteration to
+// expose instruction-level parallelism across the high-latency tanh path.
+// Products retain the same BF16 materialization, and the row maximum/scale and
+// final quantization are mathematically identical to the production kernel.
 template <int MaxColumns, int Unroll>
 __global__ void gate_up_quantize_interleaved_a8_unroll_kernel(
     const __nv_bfloat16* gate_up, std::int8_t* qinput, float* scales) {
@@ -777,12 +777,12 @@ __global__ void gate_up_quantize_interleaved_a8_unroll_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Fixed compact-prefix specialization: M=544, H=16384, 1024 threads.
+// Each thread owns eight adjacent channel pairs spaced by one 2048-channel
+// cooperative stripe.  Pair ownership makes both BF16x2 Gate/Up loads and
+// INT8x2 stores coalesced while all sixteen BF16 products remain in registers
+// across the exact row absmax reduction.  This removes the 32 KiB shared
+// product materialization used by the generic A8 path.
 __global__ void gate_up_quantize_interleaved_a8_prefix_register_kernel(
     const __nv_bfloat16* gate_up, std::int8_t* qinput, float* scales) {
   constexpr int Threads = 1024;
@@ -868,12 +868,12 @@ __global__ void gate_up_quantize_interleaved_a8_prefix_register_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Exact register-resident producer for the production U4/S4 A8 carrier.
+// It mirrors gate_up_quantize_interleaved_a8_prefix_register_kernel, but
+// decomposes each signed INT8 result as q = low_u4 + 16 * high_s4 while the
+// values are still in registers.  The two planes occupy exactly the same
+// bytes as the original INT8 carrier and retain the generic dual-plane
+// kernel's BF16 products, FP32 absmax, scale, rounding and clipping.
 template <int Threads, int GeluMode, bool PowerOfTwoScale = false>
 __global__ void gate_up_quantize_interleaved_dual_int4_prefix_register_kernel(
     const __nv_bfloat16* gate_up, std::uint8_t* low_plane,
@@ -978,12 +978,12 @@ __global__ void gate_up_quantize_interleaved_dual_int4_prefix_register_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Prefix A4 specialization that deliberately separates four independent
+// tanh-GELU/product evaluations from the local-max dependency chain.  The
+// generic loop updates local_max after every element, which serializes the
+// high-latency transcendental path.  All model-visible BF16 products, the
+// reduction order, scale definition, rounding and nibble packing remain
+// identical to gate_up_quantize_single_read_kernel.
 __global__ void gate_up_quantize_interleaved_a4_ilp4_kernel(
     const __nv_bfloat16* gate_up, std::uint8_t* packed, float* scales) {
   constexpr std::int64_t columns = 16384;
@@ -1058,11 +1058,11 @@ __global__ void gate_up_quantize_interleaved_a4_ilp4_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Fixed M=10/H=4096 Flow specialization.  At the production 1024-thread
+// launch, the generic row kernel serializes four tanh-GELU/product operations
+// through the local-max dependency chain.  Compute independent products first
+// and join that chain afterwards; all BF16 rounding points, reduction values,
+// scales, and packed nibbles remain identical.
 template <int Threads, int Unroll>
 __global__ void gate_up_quantize_interleaved_a4_flow_ilp_kernel(
     const __nv_bfloat16* gate_up, std::uint8_t* packed, float* scales) {
@@ -1150,13 +1150,13 @@ __global__ void gate_up_quantize_interleaved_a4_flow_ilp_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed M=10/H=4096 Flow specialization that keeps the complete four-value
+// ownership group in registers.  The existing ILP kernel materializes all
+// 4096 BF16 products in shared memory and rereads them after the row absmax is
+// known.  With exactly 1024 threads, one thread can instead own four adjacent
+// channels, retain both model-visible BF16 results, and emit the corresponding
+// two packed bytes after the scale broadcast.  Consecutive ownership also
+// preserves coalesced BF16x2 Gate/Up loads and packed stores.
 template <bool PrefetchDown>
 __global__ void gate_up_quantize_interleaved_a4_flow_register_kernel(
     const __nv_bfloat16* gate_up, std::uint8_t* packed, float* scales,
@@ -1183,11 +1183,11 @@ __global__ void gate_up_quantize_interleaved_a4_flow_register_kernel(
   }
 
   if constexpr (PrefetchDown) {
-     
-     
-     
-     
-     
+    // The following Down projection consumes a fixed 2 MiB W4 tensor.  Issue
+    // its cache hints while tanh-GELU/row reduction still occupy this kernel,
+    // avoiding the extra side-stream kernel used by the earlier prefetch
+    // experiment.  The ten M=10 row CTAs partition cache lines globally, so
+    // every 128-byte line is requested exactly once rather than once per row.
     constexpr std::int64_t CacheLineBytes = 128;
     const std::int64_t cache_lines =
         (down_weight_bytes + CacheLineBytes - 1) / CacheLineBytes;
@@ -1275,11 +1275,11 @@ void launch_gate_up(
   }
 }
 
- 
- 
- 
- 
- 
+// Flow-only fixed H=4096 producer.  The production single-CTA row kernel
+// exposes only ten CTAs on A100.  Splitting each row into independent column
+// tiles increases tanh-GELU parallelism while preserving both BF16
+// materialization points.  The following exact reduction/pack kernel combines
+// the unique tile maxima, so no atomics or order-dependent sum is introduced.
 template <int Tiles>
 __global__ void gate_up_product_interleaved_a4_tile_max_kernel(
     const __nv_bfloat16* gate_up, __nv_bfloat16* product,
@@ -1426,7 +1426,7 @@ __global__ void product_given_tile_max_quantize_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void gate_up_quantize_interleaved_a4_tiled_out_cuda(
     torch::Tensor gate_up, torch::Tensor product, torch::Tensor tile_max,
@@ -1683,8 +1683,8 @@ void gelu_tanh_bf16_inplace_out_cuda(
   c10::cuda::CUDAGuard guard(input.device());
   cudaStream_t stream = c10::cuda::getCurrentCUDAStream();
   constexpr int threads = 256;
-   
-   
+  // Enough CTAs to occupy the A100 while leaving room for the three parallel
+  // camera streams.  ILP, rather than a very large grid, hides tanh latency.
   const int requested_blocks =
       variant == 4 ? 32 : variant == 5 ? 64 : variant == 6 ? 128
                                                      : variant == 7 ? 32 : 256;
@@ -1737,9 +1737,9 @@ void gate_up_quantize_impl(
               "GateUp production quantization supports H <= 16384");
   TORCH_CHECK(scale.numel() == gate_up.size(0),
               "GateUp scale must contain one value per row");
-   
-   
-   
+  // Both frozen pi0.5 shapes currently select 512 threads. Explicit values
+  // remain available for audited tournaments; 1024 was neutral for prefix and
+  // only ~0.08 ms/inference better in isolated flow tests, below promotion.
   const std::int64_t selected_threads =
       threads == 0 ? (columns >= 4096 ? 512 : 256) : threads;
   TORCH_CHECK(selected_threads == 128 || selected_threads == 256 ||

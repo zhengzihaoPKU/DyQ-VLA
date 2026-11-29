@@ -11,9 +11,9 @@
 #include "cutlass/layout/tensor_op_multiplicand_sm75.h"
 #include "cutlass/transform/threadblock/predicated_tile_iterator.h"
 
- 
- 
- 
+// CUTLASS 2.x fusion visitors intentionally come before the PyTorch headers.
+// PyTorch exposes several unqualified numeric/gemm symbols that otherwise
+// interfere with two-phase lookup inside the legacy Ampere visitor templates.
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -38,11 +38,11 @@ struct Identity {
   CUTLASS_HOST_DEVICE T operator()(T const& value) const { return value; }
 };
 
- 
- 
- 
- 
- 
+// Fixed Flow M10 GateUp-product iterator.  The logical A tensor remains the
+// exact BF16 GELU(Gate)*Up product, while the CUTLASS shared-memory operand is
+// signed INT4.  The ten FP32 per-token scales live immediately before the
+// product pointer.  Quantizing while the mainloop loads A removes the global
+// packed-A4 write/read pair without changing the frozen per-token QDQ rule.
 template <typename OriginalIterator>
 class FlowProductA4QuantizingIterator {
  public:
@@ -161,12 +161,12 @@ class FlowProductA4QuantizingIterator {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// SM80 exposes dense signed INT4 Tensor Core MMA but no dense INT2 MMA.  A2
+// activations therefore remain packed at two bits in global memory and are
+// sign-extended to INT4 only in the CUTLASS A-operand load fragment.  This
+// avoids both a second activation buffer and a standalone expansion kernel;
+// the canonical W4 weight bitstream and the exact ternary {-1,0,+1} QDQ rule
+// are unchanged.
 template <typename BaseMma>
 struct PackedA2SharedStageTransform {
   static bool const kEnabled = true;
@@ -181,11 +181,11 @@ struct PackedA2SharedStageTransform {
       SharedStorage& storage, int thread_id)
       : storage(&storage), thread_idx(thread_id) {}
 
-   
-   
-   
-   
-   
+  // cp.async writes one packed INT2 byte for every four logical activation
+  // values into the lower half of the corresponding 16-byte A4 shared-memory
+  // access.  Once a stage is complete, expand each 32-value access in place.
+  // The Tensor Core warp iterators consequently see the ordinary signed INT4
+  // shared-memory layout, while global activation traffic remains two bits.
   CUTLASS_DEVICE void operator()(int stage) {
     typename BaseMma::SmemIteratorA iterator(
         storage->operand_A_ref(), thread_idx);
@@ -200,10 +200,10 @@ struct PackedA2SharedStageTransform {
       const std::uint64_t packed =
           *reinterpret_cast<const std::uint64_t*>(bytes);
 
-       
-       
-       
-       
+      // Dilate sixteen packed two-bit fields into the low two bits of sixteen
+      // nibbles, then replicate each sign bit into the high nibble bits.  This
+      // replaces the original 32-iteration scalar expansion with a fixed set
+      // of word-level logical operations.
       auto expand_half = [](std::uint32_t input) {
         std::uint64_t value = input;
         value = (value | (value << 16)) &
@@ -230,11 +230,11 @@ struct PackedA2SharedStageTransform {
   }
 };
 
- 
- 
- 
- 
- 
+// Flow-only compact GateUp epilogue.  The frozen W4 pack interleaves gate/up
+// channels, so every adjacent output pair can be rounded to BF16, transformed
+// with the model's tanh-GELU, multiplied with a second BF16 rounding point,
+// and stored as one compact product.  Positive-float bit ordering permits an
+// exact row absmax to be accumulated with atomicMax across the 64 N tiles.
 template <typename ThreadMap, bool TrackMax>
 struct VisitorInterleavedGateUpProductStore {
   struct Arguments {
@@ -362,12 +362,12 @@ struct VisitorInterleavedGateUpProductStore {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// QuantVLA-specific Flow GateUp epilogue.  A single M16xN128 CTA owns 64
+// adjacent gate/up feature pairs, i.e. exactly two DuQuant block-32 groups.
+// Keep the dequantized GateUp projection inside the epilogue, preserve every
+// model-visible BF16 rounding point, and apply smooth + R1 before the half-width
+// result ever reaches global memory.  This removes the [10,8192] GateUp
+// write/read and the standalone product/smooth/R1 launch.
 template <typename ThreadMap, bool PermuteOutput,
           int ProjectedColumns = 128, bool CacheMetadata = false,
           bool CacheRotation = false, bool ApproximateGelu = false>
@@ -495,9 +495,9 @@ struct VisitorInterleavedGateUpSmoothR1Store {
               (gate + 0.044715f * gate * gate * gate);
           float tanh_value;
           if constexpr (ApproximateGelu) {
-             
-             
-             
+            // Explicit performance candidate.  The production path never
+            // receives fast-math implicitly; promotion requires unchanged
+            // frozen-request actions after downstream R2/A4 quantization.
             asm("tanh.approx.f32 %0, %1;"
                 : "=f"(tanh_value) : "f"(inner));
           } else {
@@ -611,12 +611,12 @@ struct VisitorInterleavedGateUpSmoothR1Store {
   }
 };
 
- 
- 
- 
- 
- 
- 
+// Cooperative Flow-only GateUp store with deterministic per-N-tile maxima.
+// Each CTA reduces its 16 output rows in shared memory and writes one unique
+// [row, N-tile] maximum.  Unlike the ordinary TrackMax visitor, this needs no
+// globally cleared row buffer and performs no cross-CTA atomic operation.
+// The cooperative consumer reduces the 64 tile maxima after its first grid
+// barrier and then produces the identical per-token A4 scale.
 template <typename ThreadMap, int TileColumns>
 struct VisitorInterleavedGateUpTileMaxStore {
   struct Arguments {
@@ -772,13 +772,13 @@ struct VisitorInterleavedGateUpTileMaxStore {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed Flow QKV epilogue. The concatenated projection is exactly ten
+// 256-wide heads: eight Q heads followed by one K and one V head. An N=256
+// CTA therefore owns both halves required by rotate_half. Materialize the
+// dequantized projection in BF16 shared memory, preserve the reference BF16
+// multiply/add rounding order, and write Q plus the K/V suffix caches directly.
+// This removes the global concatenated QKV tensor and the following
+// RoPE/cache-update launch without changing the QDQ definition.
 template <typename ThreadMap>
 struct VisitorFlowQKVRopeCacheStore {
   static constexpr int kRows = 16;
@@ -1163,9 +1163,9 @@ struct ScaledResidualKernel {
       Multiply, Accum, WeightScale>;
   using MultiplyInput = cutlass::epilogue::threadblock::Sm80EVT<
       Multiply, MultiplyWeight, InputScale>;
-   
-   
-   
+  // Preserve the model's QDQ semantics: the projection is materialized as
+  // BF16 before the residual is added.  Without this node CUTLASS would add
+  // the residual to the unrounded FP32 dequantization result.
   using RoundProjection = cutlass::epilogue::threadblock::VisitorCompute<
       Identity, ElementOutput, ElementCompute,
       cutlass::FloatRoundStyle::round_to_nearest>;
@@ -1226,8 +1226,8 @@ struct ScaledGatedResidualKernel {
   using Gate = cutlass::epilogue::threadblock::VisitorRowBroadcast<
       OutputTileThreadMap, ElementOutput,
       cute::Stride<_0, _1, std::int64_t>>;
-   
-   
+  // PyTorch's BF16 projection * BF16 gate materializes another BF16 tensor
+  // before the residual add, so retain both model-visible rounding points.
   using MultiplyGate = cutlass::epilogue::threadblock::VisitorCompute<
       cutlass::multiplies, ElementOutput, ElementCompute,
       cutlass::FloatRoundStyle::round_to_nearest>;
@@ -1348,9 +1348,9 @@ using LargeM64N128K128 = ScaledKernel<
 using LargeN64K128 = ScaledKernel<
     cutlass::gemm::GemmShape<128, 64, 128>,
     cutlass::gemm::GemmShape<64, 64, 128>>;
- 
- 
- 
+// Candidate-only large-M tiles for the fixed pi0.5 Prefix Gate/Up shape.
+// They retain the exact S4xS4 INT32 accumulation and BF16 scale epilogue;
+// the production dispatcher remains unchanged until full-graph promotion.
 using LargeM256N128K128 = ScaledKernel<
     cutlass::gemm::GemmShape<256, 128, 128>,
     cutlass::gemm::GemmShape<64, 64, 128>>;
@@ -1405,10 +1405,10 @@ using SmallM16N128K256W128GateUpSmoothR1Permute =
     ScaledGateUpSmoothR1Kernel<
         cutlass::gemm::GemmShape<16, 128, 256>,
         cutlass::gemm::GemmShape<16, 128, 256>, true, 3>;
- 
- 
- 
- 
+// Flow GateUp has only 64 N128 CTAs, which under-fills the 108-SM A100.
+// Split each exact interleaved gate/up tile in half while retaining two
+// warps per CTA for the two 16-column halves of the block-32 R1 rotation.
+// This doubles grid-level parallelism without changing any QDQ boundary.
 using SmallM16N64K256W32GateUpSmoothR1Permute =
     ScaledGateUpSmoothR1Kernel<
         cutlass::gemm::GemmShape<16, 64, 256>,
@@ -1437,10 +1437,10 @@ using SmallM16N64K256W32GateUpSmoothR1PermuteCachedMetadata =
     ScaledGateUpSmoothR1Kernel<
         cutlass::gemm::GemmShape<16, 64, 256>,
         cutlass::gemm::GemmShape<16, 32, 256>, true, 3, true, false>;
- 
- 
- 
- 
+// Exact scatter-to-gather diagnostic.  Keep R1 in source-feature order so
+// this bandwidth-dominant epilogue writes contiguous BF16.  The existing R2
+// consumer applies the same frozen permutation while loading its 32-wide
+// blocks, preserving both BF16 boundaries and every quantized code.
 using SmallM16N64K256W32GateUpSmoothR1UnpermutedCachedMetadata =
     ScaledGateUpSmoothR1Kernel<
         cutlass::gemm::GemmShape<16, 64, 256>,
@@ -1484,7 +1484,7 @@ using SmallM16N128K256Stage4 = ScaledKernel<
     cutlass::gemm::GemmShape<16, 128, 256>,
     cutlass::gemm::GemmShape<16, 64, 256>,
     cutlass::layout::ColumnMajor, 4>;
-#if 0   
+#if 0  // CUTLASS legacy DefaultMmaCore only accepts logical Row/ColumnMajor here.
 using CongruousW4 = cutlass::layout::ColumnMajorTensorOpMultiplicandCongruous<4, 64>;
 using CongruousLarge = ScaledKernel<
     cutlass::gemm::GemmShape<128, 128, 256>,
@@ -1532,16 +1532,16 @@ using SmallM16N128K256Stage2GatedResidual = ScaledGatedResidualKernel<
 using SmallM16N128K256Stage4GatedResidual = ScaledGatedResidualKernel<
     cutlass::gemm::GemmShape<16, 128, 256>,
     cutlass::gemm::GemmShape<16, 64, 256>, 4>;
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Fixed Flow Down candidates using CTA-local sliced K.  Unlike grid split-K,
+// these configurations assign two or four warp partitions to K inside one
+// CTA.  CUTLASS's tensor-op epilogue reduces the INT32 warp partitions in
+// shared memory before invoking the existing exact QDQ/gate/residual visitor,
+// so no global partial workspace or second reduction launch is required.
+//
+// M=10 is padded only to the Tensor Core instruction M=16.  The INT4
+// crosswise shared-memory layout caps a threadblock K tile at 256 (one
+// 128-byte cache line).  N128 leaves enough epilogue lanes for CUTLASS's
+// sliced-K reduction: two N64 warp tiles times two K128 partitions.
 using FlowM16N128K256WarpN64K128GatedResidual =
     ScaledGatedResidualKernel<
         cutlass::gemm::GemmShape<16, 128, 256>,
@@ -1958,9 +1958,9 @@ void launch_scaled_residual(const torch::Tensor& packed_input,
   const InputElement* input = reinterpret_cast<const InputElement*>(
       packed_input.data_ptr<std::uint8_t>());
   const Element* weight = reinterpret_cast<const Element*>(packed_weight.data_ptr<std::uint8_t>());
-   
-   
-   
+  // VisitorAuxLoad's legacy SM80 interface stores a mutable pointer in its
+  // Params even though the visitor only reads it.  Preserve that API contract
+  // without marking the tensor itself writable at the Python boundary.
   auto* residual_pointer = reinterpret_cast<ElementOutput*>(residual.data_ptr<at::BFloat16>());
   auto* result = reinterpret_cast<ElementOutput*>(output.data_ptr<at::BFloat16>());
   typename EVT::Arguments callbacks{
@@ -2023,11 +2023,11 @@ void launch_scaled_gated_residual(
   auto* residual_pointer = reinterpret_cast<ElementOutput*>(residual.data_ptr<at::BFloat16>());
   auto* result = reinterpret_cast<ElementOutput*>(output.data_ptr<at::BFloat16>());
   typename EVT::Arguments callbacks{
-      {   
-          {   
-              {   
-                  {   
-                      {   
+      {  // AddResidual
+          {  // GatedProjection
+              {  // RoundedProjection
+                  {  // MultiplyInput
+                      {  // MultiplyWeight
                           {},
                           {weight_scale.data_ptr<float>(), 0.0f,
                            {_0{}, _1{}, std::int64_t(n)}},
@@ -2082,11 +2082,11 @@ CUTLASS_DEVICE float load_flow_adarms_parameter<__nv_bfloat16>(
   return __bfloat162float(values[column]);
 }
 
- 
- 
- 
- 
- 
+// Reproduce the frozen K=1024 ATen RMS reduction used by
+// adarms_quantize_single_read_kernel.  The reference launches 512 threads for
+// affine/packing throughput, but its sum reduction intentionally uses only the
+// first 64 threads.  The Flow GEMM has exactly 64 threads, so its cooperative
+// producer can retain the identical reduction tree.
 CUTLASS_DEVICE float flow_adarms_exact_inverse_k1024(
     const __nv_bfloat16* cached, float* reductions, float epsilon) {
   float values[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -2182,12 +2182,12 @@ CUTLASS_DEVICE void flow_adarms_pack_a4_k1024(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// Fixed Flow boundary experiment:
+//   AdaRMS -> exact per-token A4 pack -> first W4A4 projection.
+// Ten CTAs produce the ten token rows, the cooperative barrier makes the
+// packed activation visible, and every CTA then executes the unchanged
+// production CUTLASS GEMM.  The packed tensor remains model-visible so this
+// candidate changes neither the QDQ definition nor downstream buffer layout.
 template <typename GemmKernel, typename ParamT>
 __global__ void cooperative_flow_adarms_a4_gemm_kernel(
     typename GemmKernel::Params params, const __nv_bfloat16* input,
@@ -2217,12 +2217,12 @@ __global__ void cooperative_flow_adarms_a4_gemm_kernel(
   GemmKernel::invoke(params, *gemm_storage);
 }
 
- 
- 
- 
- 
- 
- 
+// Diagnostic same-CTA producer/consumer boundary.  Every output-N CTA forms
+// its own exact M10xK1024 packed-A tile in a disjoint global scratch slice and
+// immediately feeds that slice to the unchanged production CUTLASS mainloop.
+// This deliberately trades redundant AdaRMS work for removal of the global
+// grid barrier while retaining the proven cp.async/MMA pipeline.  The kernel
+// is an isolated feasibility Oracle; production dispatch never selects it.
 template <typename GemmKernel, typename ParamT>
 __global__ void cta_local_flow_adarms_a4_gemm_kernel(
     typename GemmKernel::Params params, const __nv_bfloat16* input,
@@ -2251,9 +2251,9 @@ __global__ void cta_local_flow_adarms_a4_gemm_kernel(
         local_packed, local_scale, row, epsilon, SharedStorageBase);
   }
 
-   
-   
-   
+  // Aligned 32-bit atomics make publication well-defined even though every
+  // CTA computes identical scale bits.  The first CTA alone materializes the
+  // diagnostic inverse-RMS output.
   if (threadIdx.x < kRows) {
     atomicExch(
         reinterpret_cast<int*>(input_scale + threadIdx.x),
@@ -2273,11 +2273,11 @@ __global__ void cta_local_flow_adarms_a4_gemm_kernel(
   GemmKernel::invoke(local_params, *gemm_storage);
 }
 
- 
- 
- 
- 
- 
+// Exact fixed Flow attention-output boundary:
+// BF16 [10,2048] -> per-token signed A4 -> W4A4 O -> gate + residual.
+// The production O projection has eight N128 CTAs. Those same CTAs quantify
+// disjoint K256 slices, synchronize, and execute the unchanged CUTLASS GEMM.
+// No CTA repeats an activation slice and all model-visible rounding is kept.
 template <typename GemmKernel>
 __global__ void cooperative_flow_attention_o_a4_gated_residual_kernel(
     typename GemmKernel::Params params, const __nv_bfloat16* input,
@@ -2429,13 +2429,13 @@ __global__ void cooperative_flow_gate_up_quantize_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Complete fixed-shape Flow MLP.  The GateUp grid is the larger of the two
+// GEMMs (64 CTAs versus 8 for Down), so it owns the cooperative launch.  After
+// the exact BF16 product and per-token A4 packing are globally visible, the
+// first eight CTAs execute the ordinary CUTLASS Down kernel while the excess
+// GateUp CTAs take CUTLASS's out-of-range tile path.  This removes both the
+// standalone quantization launch and the standalone Down launch without
+// changing any model-visible rounding point.
 template <
     typename GateUpKernel, typename DownKernel, bool TileMax,
     int GateUpTileColumns>
@@ -2569,17 +2569,17 @@ __global__ void cooperative_flow_mlp_kernel(
   DownKernel::invoke(down_params, *down_storage);
 }
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// Non-cooperative fixed-shape Flow MLP.  The cooperative implementation above
+// is locally fast, but all 64 GateUp CTAs remain resident until the eight-CTA
+// Down GEMM finishes.  That unnecessarily blocks independent work in the
+// captured multi-stream graph.  This producer/consumer version uses three
+// persistent device counters:
+//
+//   64 GateUp producers -> 8 quantization consumers -> 8 Down consumers.
+//
+// The 56 producer-only CTAs return immediately after publishing their GateUp
+// tiles.  The final Down CTA resets the counters, so the same addresses are
+// safe across CUDA Graph replays without a memset launch.
 template <typename GateUpKernel, typename DownKernel>
 __global__ void producer_consumer_flow_mlp_kernel(
     typename GateUpKernel::Params gate_up_params,
@@ -2596,8 +2596,8 @@ __global__ void producer_consumer_flow_mlp_kernel(
           SharedStorageBase);
   GateUpKernel::invoke(gate_up_params, *gate_up_storage);
 
-   
-   
+  // Every producer fences its own global writes before one thread publishes
+  // CTA completion.  Only the first eight CTAs stay alive as consumers.
   __syncthreads();
   __threadfence();
   __syncthreads();
@@ -2619,9 +2619,9 @@ __global__ void producer_consumer_flow_mlp_kernel(
   }
   __syncthreads();
 
-   
-   
-   
+  // Eight consumers cover all ten rows.  Rows 8 and 9 are handled by
+  // consumers 0 and 1.  The reduction and BF16->A4 rounding exactly match the
+  // existing per-token QDQ definition.
   float* warp_max = reinterpret_cast<float*>(SharedStorageBase);
   const int lane = threadIdx.x & 31;
   const int warp = threadIdx.x >> 5;
@@ -2687,9 +2687,9 @@ __global__ void producer_consumer_flow_mlp_kernel(
           SharedStorageBase);
   DownKernel::invoke(down_params, *down_storage);
 
-   
-   
-   
+  // Reset only after every Down CTA has finished.  No CTA reads the counters
+  // after this point, and same-stream ordering prevents the next invocation
+  // from starting before this kernel completes.
   __syncthreads();
   __threadfence();
   __syncthreads();
@@ -2704,13 +2704,13 @@ __global__ void producer_consumer_flow_mlp_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed QuantVLA Flow MLP producer. The accepted GateUp visitor already
+// materializes the exact BF16 GELU*Up -> Smooth -> R1 -> permutation boundary.
+// Keep that CUTLASS mainloop unchanged, then use a cooperative grid barrier so
+// the same launch can apply R2, derive the row-wise power-of-two A4 scale, and
+// pack the carrier consumed by Down. One CTA owns one 32-wide R2 feature block;
+// the ten token rows form WMMA's M dimension. This removes the standalone R2
+// launch and avoids writing an otherwise-unused BF16 R2 tensor.
 template <typename GemmKernel>
 __global__ void cooperative_quantvla_flow_gate_up_r1_r2_a4_kernel(
     typename GemmKernel::Params gemm_params, ElementOutput* r1_workspace,
@@ -2775,8 +2775,8 @@ __global__ void cooperative_quantvla_flow_gate_up_r1_r2_a4_kernel(
       stage->c[warp], accumulator, 16, wmma::mem_row_major);
   __syncthreads();
 
-   
-   
+  // Preserve QuantVLA's model-visible BF16 R2 boundary before both absmax and
+  // integer rounding. Each warp owns alternating token rows and all 32 values.
   for (int token = warp; token < kTokens; token += 2) {
     const int column = lane;
     const __nv_bfloat16 value = __float2bfloat16_rn(
@@ -2795,8 +2795,8 @@ __global__ void cooperative_quantvla_flow_gate_up_r1_r2_a4_kernel(
   __syncthreads();
   grid.sync();
 
-   
-   
+  // Ten CTAs reduce the 128 independent R2-block maxima into the exact
+  // per-token nearest-power-of-two scale.
   if (linear_block < kTokens) {
     const int token = linear_block;
     float maximum = fmaxf(
@@ -2817,8 +2817,8 @@ __global__ void cooperative_quantvla_flow_gate_up_r1_r2_a4_kernel(
   }
   grid.sync();
 
-   
-   
+  // The R2 values remain in each CTA's shared memory across both grid
+  // barriers, so packing only reads the ten FP32 scales from global memory.
   for (int index = threadIdx.x; index < kTokens * kPackedPerBlock;
        index += blockDim.x) {
     const int token = index / kPackedPerBlock;
@@ -3074,7 +3074,7 @@ void launch_cta_local_flow_adarms_a4_gemm(
   auto* result = reinterpret_cast<ElementOutput*>(
       output.data_ptr<at::BFloat16>());
 
-   
+  // The A pointer is replaced per CTA immediately before GemmKernel::invoke.
   const auto* placeholder = reinterpret_cast<const Element*>(
       packed_scratch.data_ptr<std::uint8_t>());
   typename EVT::Arguments callbacks{
@@ -3363,7 +3363,7 @@ void launch_flow_mlp(
       grid, block, kernel_arguments, kSharedStorageSize, stream));
 }
 
-}   
+}  // namespace dyq_w4a4_internal
 
 using namespace dyq_w4a4_internal;
 
@@ -3446,11 +3446,11 @@ void cutlass_w4a4_flow_attention_o_quant_gated_residual_out_cuda(
   auto* result = reinterpret_cast<ElementOutput*>(
       output.data_ptr<at::BFloat16>());
   EVT::Arguments callbacks{
-      {   
-          {   
-              {   
-                  {   
-                      {   
+      {  // AddResidual
+          {  // GatedProjection
+              {  // RoundedProjection
+                  {  // MultiplyInput
+                      {  // MultiplyWeight
                           {},
                           {weight_scale.data_ptr<float>(), 0.0f,
                            {_0{}, _1{}, std::int64_t(n)}},
@@ -3787,10 +3787,10 @@ void cutlass_w4a4_flow_product_quant_on_load_gated_residual_out_cuda(
           residual.device() == device && output.device() == device,
       "Flow product quant-on-load tensors must share one device");
   c10::cuda::CUDAGuard guard(device);
-   
-   
-   
-   
+  // launch_scaled_gated_residual obtains its opaque A pointer through the
+  // production packed-INT4 Byte interface.  The custom iterator immediately
+  // reinterprets that same address as BF16.  This dtype view changes neither
+  // storage nor shape and performs no device work.
   auto product_pointer_view = product.view(torch::kUInt8);
   launch_scaled_gated_residual<
       FlowProductA4QuantOnLoadGatedResidual>(
@@ -4436,11 +4436,11 @@ void cutlass_w4a4_scaled_out_cuda(
     torch::Tensor packed_input, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
     torch::Tensor output, std::int64_t logical_k) {
-   
-   
-   
-   
-   
+  // The frozen pi0.5 flow path has M=10.  A 16-row CTA avoids computing the
+  // 54 empty rows imposed by the generic 64-row tile.  The large prefix path
+  // keeps its independently tuned 128-row kernel.
+  // Frozen SM80 shape policy from the v2 hot-shape tournament. The very-wide
+  // prefix GateUp retains the 128-row CTA; QKV benefits from a 64-row CTA.
   const std::int64_t variant = packed_input.size(0) <= 16
       ? 1
       : (packed_input.size(0) <= 64
@@ -4618,7 +4618,7 @@ void cutlass_w4a2_scaled_gated_residual_out_cuda(
   C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
-#if 0   
+#if 0  // Retained as a rejected layout experiment; see compile audit.
 void cutlass_congruous_w4a4_scaled_out_cuda(
     torch::Tensor packed_input, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
@@ -4743,7 +4743,7 @@ void cutlass_w4a4_scaled_residual_out_cuda(
     torch::Tensor packed_input, torch::Tensor input_scale,
     torch::Tensor packed_weight, torch::Tensor weight_scale,
     torch::Tensor residual, torch::Tensor output, std::int64_t logical_k) {
-   
+  // Prefix O and Down both favor the exact M64N128K128 residual epilogue.
   const std::int64_t variant = packed_input.size(0) <= 16 ? 1 : 7;
   cutlass_w4a4_scaled_residual_variant_out_cuda(
       packed_input, input_scale, packed_weight, weight_scale,

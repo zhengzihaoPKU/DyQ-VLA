@@ -1,0 +1,73 @@
+{
+  "validation": "duquant-reproduction-path-smoke-v1",
+  "date": "2026-11-04",
+  "environment": {
+    "gpu": "NVIDIA A100-PCIE-40GB",
+    "cuda_toolkit": "12.6",
+    "policy_python": "3.11",
+    "libero_python": "3.8",
+    "dependency_environment": "existing installed environment; fresh source dependency checkouts with included patches"
+  },
+  "checkpoint_conversion": {
+    "source": "cached official OpenPI pi05_libero JAX/Orbax checkpoint",
+    "converter": "pinned OpenPI examples/convert_jax_model_to_pytorch.py",
+    "precision": "bfloat16",
+    "new_file_sha256": "bd7ee800c761c9a7bd5c0e651f3651b6cdd6be13e4e042c4fb357882b4422944",
+    "original_file_sha256": "08450241da9ca30cc177810f602c4f45cb57560c69b3db58823eaa29b110ca1d",
+    "inference_tensor_fingerprint": "11ba5444c58a8f59f69110027d0433b03f261eaed55d63d7f4d8b679872bf1b0",
+    "different_tensor_count": 1,
+    "different_tensor": "paligemma_with_expert.gemma_expert.lm_head.weight",
+    "all_inference_tensor_bytes_equal": true,
+    "elapsed_seconds": 117.22
+  },
+  "weight_reconstruction": {
+    "from_fresh_conversion": true,
+    "used_existing_quantized_weights": false,
+    "sha256": "8345ea3ee180455364be9069a309c35a38e7111a35718eed7b9fb0523565c878",
+    "matches_frozen_binary": true,
+    "bytes": 1022386176,
+    "transform_group_count": 72,
+    "elapsed_seconds": 90.79
+  },
+  "native_build": {
+    "clean_pinned_dependency_checkouts": true,
+    "included_patches": [
+      "openpi-runtime-15a9616.patch",
+      "cutlass-runtime-ad7b2f5.patch",
+      "marlin-runtime-1f25790.patch"
+    ],
+    "reused_existing_compiled_extension": false,
+    "elapsed_seconds": 451.57
+  },
+  "automated_tests": {
+    "source_cpu_passed": 122,
+    "native_cuda_passed": 250
+  },
+  "graph_capture_reference": {
+    "newly_collected": true,
+    "suite": "libero_spatial",
+    "task_id": 0,
+    "init_index": 0,
+    "bf16_episode_success": true
+  },
+  "dyq_closed_loop": {
+    "suite": "libero_10",
+    "task_id": 0,
+    "init_index": 0,
+    "selector": "dyq_clean",
+    "profile": "dyq_method/configs/libero_controller_profile.json",
+    "success": true,
+    "replans": 52,
+    "plan_counts": {
+      "P4F4": 19,
+      "P8F4": 33
+    },
+    "precision_transitions": 14
+  },
+  "limitations": [
+    "The source checkpoint was already cached; its network download was not repeated.",
+    "The installed Python dependency environments were reused; this was not a clean-machine environment installation.",
+    "Frozen calibration parameters were reused as documented; calibration fitting was not repeated.",
+    "Only one DyQ closed-loop episode was run; the full 500-pair evaluation and published performance claims were not revalidated."
+  ]
+}

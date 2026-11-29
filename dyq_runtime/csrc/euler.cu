@@ -14,8 +14,8 @@ __global__ void euler_update_fp32_kernel(
   const float step = dt[0];
   for (std::int64_t index = blockIdx.x * blockDim.x + threadIdx.x;
        index < elements; index += blockDim.x * gridDim.x) {
-     
-     
+    // Match eager `state + dt * velocity`: the FP32 multiply is materialized
+    // before the FP32 add, so contraction into FMA is forbidden.
     const float delta = __fmul_rn(step, velocity[index]);
     output[index] = __fadd_rn(state[index], delta);
   }
@@ -24,10 +24,10 @@ __global__ void euler_update_fp32_kernel(
 __global__ void action_projection_euler_bf16_fp32_kernel(
     const __nv_bfloat16* hidden, const float* weight, const float* bias,
     const float* state, const float* dt, float* output) {
-   
-   
-   
-   
+  // Fixed pi0.5-LIBERO tail: [M=10,K=1024] @ [N=32,K=1024]^T,
+  // followed immediately by the FP32 Euler update. One CTA owns one visible
+  // [row, action] output, so the conversion, projection result and velocity
+  // tensor never touch global memory.
   constexpr int kRows = 10;
   constexpr int kReduction = 1024;
   constexpr int kActions = 32;
@@ -75,10 +75,10 @@ __global__ void action_projection_euler_bf16_fp32_kernel(
 
 __global__ void gpu_keepalive_cycles_kernel(std::uint64_t cycles) {
   const std::uint64_t start = clock64();
-   
-   
-   
-   
+  // One resident warp is sufficient to keep the SM clock out of its
+  // inter-replan idle state while consuming less than one percent of A100's
+  // execution resources. The empty volatile assembly prevents nvcc from
+  // deleting the intentional clock loop.
   while (clock64() - start < cycles) {
     asm volatile("");
   }
@@ -94,9 +94,9 @@ __global__ void gpu_keepalive_until_stopped_kernel(
   const std::uint64_t start = clock64();
   std::uint64_t iteration = 0;
   while (clock64() - start < max_cycles) {
-     
-     
-     
+    // Poll only once per 1024 loop iterations. This keeps the steady-state
+    // clock-residency traffic negligible while bounding request-time exit to
+    // well below one microsecond at normal SM clocks.
     if ((iteration++ & 1023ULL) == 0) {
       if (threadIdx.x == 0) {
         should_stop = *stop_flag;
@@ -110,7 +110,7 @@ __global__ void gpu_keepalive_until_stopped_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void euler_update_fp32_out_cuda(
     torch::Tensor state, torch::Tensor velocity, torch::Tensor dt,
@@ -233,9 +233,9 @@ torch::Tensor make_mapped_keepalive_flag_cuda(torch::Tensor device_anchor) {
   return torch::from_blob(
       host_flag, {1},
       [](void* pointer) {
-         
-         
-         
+        // The tensor owns this tiny mapped allocation. Ignore teardown errors
+        // after CUDA context destruction; normal runtime destruction frees it
+        // while the context is alive.
         (void)cudaFreeHost(pointer);
       },
       options);

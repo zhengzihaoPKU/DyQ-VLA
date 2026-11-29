@@ -1,5 +1,5 @@
-assets: /home/dataset-assist-0/DyQ/upstream/openpi/third_party/libero/libero/libero/assets
-bddl_files: /home/dataset-assist-0/DyQ/upstream/openpi/third_party/libero/libero/libero/bddl_files
-benchmark_root: /home/dataset-assist-0/DyQ/upstream/openpi/third_party/libero/libero/libero
-datasets: /home/dataset-assist-0/DyQ/upstream/openpi/third_party/libero/libero/datasets
-init_states: /home/dataset-assist-0/DyQ/upstream/openpi/third_party/libero/libero/libero/init_files
+assets: upstream/openpi/third_party/libero/libero/libero/assets
+bddl_files: upstream/openpi/third_party/libero/libero/libero/bddl_files
+benchmark_root: upstream/openpi/third_party/libero/libero/libero
+datasets: upstream/openpi/third_party/libero/libero/datasets
+init_states: upstream/openpi/third_party/libero/libero/libero/init_files

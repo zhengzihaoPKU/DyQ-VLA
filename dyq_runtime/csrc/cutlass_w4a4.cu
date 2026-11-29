@@ -41,11 +41,11 @@ using SmallGemm = cutlass::gemm::device::Gemm<
     cutlass::gemm::GemmShape<32, 64, 256>, InstructionShape,
     Epilogue, cutlass::gemm::threadblock::GemmIdentityThreadblockSwizzle<>, 3>;
 
- 
- 
- 
- 
- 
+// Flow O/Down expose only eight N=128 tiles. This diagnostic kernel splits
+// the long K dimension into independent Tensor Core CTAs, reduces the exact
+// INT32 partial sums in a fixed order, and applies the model-visible QDQ,
+// gate, and residual rounding points in a final vector epilogue. It owns no
+// weights and uses caller-provided static workspace so it remains graph-safe.
 using FlowSplitKGemm = cutlass::gemm::device::GemmSplitKParallel<
     Element, cutlass::layout::RowMajor,
     Element, cutlass::layout::ColumnMajor,
@@ -105,11 +105,11 @@ __global__ void flow_splitk_gated_residual_epilogue_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Reduce the exact INT32 split-K workspace and apply all model-visible QDQ,
+// gate, residual, and BF16 rounding points in one kernel.  CUTLASS's stock
+// split-K path first writes a dense INT32 destination and then needs a third
+// epilogue launch.  This fixed M10/N1024 reduction eliminates that extra
+// round-trip without changing integer accumulation order or QDQ semantics.
 __global__ void flow_splitk_fused_gated_residual_epilogue_kernel(
     const Accumulator* __restrict__ workspace,
     const float* __restrict__ input_scale,
@@ -154,11 +154,11 @@ __global__ void flow_splitk_fused_gated_residual_epilogue_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Fixed PI0.5 Flow Down -> next-layer AdaRMS boundary.  Each CTA owns one
+// complete M10/N1024 row, so the exact BF16 gated-residual values can remain
+// resident in shared memory for the following ATen-compatible RMS reduction.
+// This preserves every model-visible BF16 rounding point while eliminating
+// the intermediate activation reload and the next AdaRMS kernel launch.
 __device__ __forceinline__ float flow_aten_exact_inverse_k1024(
     const __nv_bfloat16* cached, float* reductions, float epsilon) {
   constexpr int kReductionThreads = 64;
@@ -277,10 +277,10 @@ flow_splitk_gated_residual_next_adarms_epilogue_kernel(
   }
 }
 
- 
- 
- 
- 
+// Relaxed-QDQ Oracle: every split is exactly one activation-scale group.
+// Integer partials cannot be combined before dequantization because each K
+// group owns a different scale. Accumulate scaled partials in fixed FP32
+// order, then preserve the production projection/gate/residual BF16 points.
 __global__ void flow_splitk_blockscale_gated_residual_epilogue_kernel(
     const Accumulator* __restrict__ workspace,
     const float* __restrict__ block_scale,
@@ -360,12 +360,12 @@ __global__ void flow_splitk_blockscale_epilogue_kernel(
   }
 }
 
- 
- 
- 
- 
- 
- 
+// One-launch fixed-shape split-K Down. Each CTA writes the same exact INT32
+// partial tile as CUTLASS's stock parallel split-K kernel. A per-N-tile
+// completion counter elects the last arriving split; only that CTA reduces
+// the completed partials and applies the model-visible QDQ/gate/residual
+// epilogue. Unlike a cooperative-grid fusion this never spins and does not
+// require all CTAs to be resident at once.
 template <typename Gemm>
 __global__ void flow_splitk_lastcta_gated_residual_kernel(
     typename Gemm::GemmKernel::Params params,
@@ -387,8 +387,8 @@ __global__ void flow_splitk_lastcta_gated_residual_kernel(
   __syncthreads();
   __threadfence();
 
-   
-   
+  // Horizontal split-K maps N tiles to blockIdx.x and partitions to
+  // blockIdx.z. Reuse the now-dead CUTLASS shared storage for the election.
   int* is_last = shared_storage_base;
   if (threadIdx.x == 0) {
     *is_last =
@@ -433,9 +433,9 @@ __global__ void flow_splitk_lastcta_gated_residual_kernel(
   }
 }
 
- 
- 
- 
+// One-launch block-scale counterpart of the exact per-token last-CTA path.
+// The final split for each N64 tile owns the fixed-order FP32 application of
+// all K-group scales, eliminating the standalone block-scale epilogue launch.
 template <typename Gemm>
 __global__ void flow_splitk_blockscale_lastcta_gated_residual_kernel(
     typename Gemm::GemmKernel::Params params,
@@ -688,7 +688,7 @@ void launch_gemm(const torch::Tensor& packed_input,
               "CUTLASS W4A4 launch failed: ", cutlassGetStatusString(launched));
 }
 
-}   
+}  // namespace
 
 torch::Tensor cutlass_w4a4_gemm_cuda(torch::Tensor packed_input,
                                      torch::Tensor packed_weight,

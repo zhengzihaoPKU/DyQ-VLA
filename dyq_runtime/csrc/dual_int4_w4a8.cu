@@ -9,10 +9,10 @@
 #include "cutlass/layout/tensor_op_multiplicand_sm75.h"
 #include "cutlass/transform/threadblock/predicated_tile_iterator.h"
 
- 
- 
- 
- 
+// CUTLASS ships this dual-mainloop implementation as an example rather than
+// as a public include.  It loads one A tile and two B tiles, then executes two
+// MMA streams.  We transpose W4A8 so A is the shared W4 weight tile while B0
+// and B1 are the lossless U4-low/S4-high activation planes.
 #include "../third_party/cutlass/examples/45_dual_gemm/threadblock/dual_mma_multistage.h"
 
 #include <c10/cuda/CUDAGuard.h>
@@ -33,21 +33,21 @@ using ElementOutput = cutlass::bfloat16_t;
 using ElementAccumulator = std::int32_t;
 using ElementCompute = float;
 
- 
- 
- 
- 
+// Opt-in SM80 performance Oracle.  The exact production path continues to
+// call tanhf().  Keeping the PTX approximation behind a uniform callback
+// flag lets the fused GateUp epilogue quantify the *actual* opportunity after
+// A8 product requantization, where a standalone pointwise benchmark cannot.
 __device__ __forceinline__ float tanh_approx_f32(float input) {
   float output;
   asm("tanh.approx.f32 %0, %1;" : "=f"(output) : "f"(input));
   return output;
 }
 
- 
- 
- 
- 
- 
+// CUTLASS 2.x's stock VisitorAuxStore vectorizes according to the row-major
+// epilogue thread map.  Our transposed dual mainloop instead needs a
+// column-major physical store in logical [N,M] coordinates.  Transpose each
+// CTA tile in shared memory so the final model-visible [M,N] stores remain
+// aligned and vectorized.
 template <
     class ThreadMap, class ThreadblockShape_, int ThreadCount,
     class Element, cutlass::FloatRoundStyle RoundStyle,
@@ -74,11 +74,11 @@ struct VisitorTransposedVectorStore {
     return 0;
   }
 
-   
-   
-   
-   
-   
+  // The dual mainloop computes [feature, token].  Accumulator exchange
+  // therefore exposes vectors contiguous in token, while the model consumes
+  // row-major [token, feature].  The correctness baseline used one 2-byte
+  // global store per BF16.  Stage the CTA tile once, transpose it in shared
+  // memory, then issue aligned 16-byte stores along feature.
   struct SharedStorage {
     alignas(16) Element tile[
         ThreadblockShape_::kM * ThreadblockShape_::kN];
@@ -160,11 +160,11 @@ struct VisitorTransposedVectorStore {
     CUTLASS_DEVICE void end_epilogue() {
       __syncthreads();
       if (params_ptr->ptr_compact_product != nullptr) {
-         
-         
-         
-         
-         
+        // Fixed pi0.5 interleaved GateUp epilogue.  The transposed dual-MMA
+        // tile already contains 128 adjacent [gate,up] feature pairs for up
+        // to 64 tokens.  Four warps each own every fourth token; every lane
+        // computes two adjacent products.  This preserves the two observable
+        // BF16 roundings while avoiding the 2x-wide Gate/Up global tensor.
         const int warp = thread_idx / 32;
         const int lane = thread_idx & 31;
         const int product_width = feature_count / 2;
@@ -275,10 +275,10 @@ struct VisitorTransposedVectorStore {
             Convert convert;
             CUTLASS_PRAGMA_UNROLL
             for (int element = 0; element < kVectorElements; ++element) {
-               
-               
-               
-               
+              // `value` was converted to BF16 in visit(), preserving the
+              // model-visible rounded Linear output before the BF16 residual
+              // add.  This is the same two-rounding sequence as the accepted
+              // signed-W4A8 residual epilogue.
               value[element] = convert(
                   static_cast<float>(value[element]) +
                   static_cast<float>(residual[element]));
@@ -318,38 +318,38 @@ struct VisitorTransposedVectorStore {
   }
 };
 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
+// The first diagnostic used a 128x128 CTA with a 64x64 warp tile.  Holding
+// both exact INT32 accumulator fragments then consumed 255 registers/thread
+// and spilled, making the mathematically attractive dual-plane path unusable.
+//
+// Each K128 threadblock stage contains two native SM80 INT4 K64 warp groups,
+// which lets the stock multistage pipeline overlap asynchronous loads with
+// the remaining MMA group.
+// Variant v2: double the token-column span while retaining the accepted
+// 64x32 warp accumulator.  Unlike the rejected 64x64-warp prototype, each
+// thread still owns the same two exact low/high INT32 fragments, so register
+// pressure does not grow.  Eight warps share each long-K weight tile and the
+// fixed M544 Prefix Down launch drops from 144 to 80 CTAs.
+// The accepted fixed Prefix Down tile balances long-K reuse against enough
+// independent CTAs on SM80.  Wider output or token tiles reduce bytes but
+// lose more occupancy than they save in this exact dual-accumulator path.
 using ThreadblockShape = cutlass::gemm::GemmShape<128, 64, 128>;
 using WarpShape = cutlass::gemm::GemmShape<64, 32, 128>;
 using InstructionShape = cutlass::gemm::GemmShape<16, 8, 64>;
 constexpr int kVisitorStages = 3;
 constexpr int kAlignmentA = 32;
 constexpr int kAlignmentB = 32;
- 
- 
+// The GEMM is transposed ([N,K] @ [K,M]) so the desired model-visible [M,N]
+// row-major output is a *column-major* store in logical [N,M] coordinates.
 constexpr int kAlignmentOutput = 8;
 constexpr int kEpilogueStages = 1;
 
- 
- 
- 
- 
- 
- 
+// Transposed problem:
+//
+//   [N,K] W4 @ [K,M] activation = [N,M].
+//
+// Activation scale varies by logical output column and weight scale varies by
+// logical output row.
 using OutputTileThreadMap =
     cutlass::epilogue::threadblock::OutputTileThreadLayout<
         ThreadblockShape, WarpShape, ElementOutput, kAlignmentOutput,
@@ -376,20 +376,20 @@ using Store = VisitorTransposedVectorStore<
     cute::Stride<cute::_1, std::int64_t, std::int64_t>>;
 using EVT = cutlass::epilogue::threadblock::Sm80EVT<Store, MultiplyInput>;
 
- 
- 
- 
- 
- 
+// Build the visitor descriptor from the *low-plane* U4 warp operator.  The
+// accumulator fragment-to-shared-memory iterator is templated on that exact
+// warp operator; borrowing the signed-high descriptor looks layout-compatible
+// at the value level but generates misaligned ldmatrix accesses in the
+// epilogue.  This descriptor's mainloop is not launched.
 using VisitorKernel =
     typename cutlass::gemm::kernel::DefaultGemmWithVisitor<
         ElementWeight, cutlass::layout::RowMajor,
         cutlass::ComplexTransform::kNone, kAlignmentA,
         ElementLow, cutlass::layout::ColumnMajor,
         cutlass::ComplexTransform::kNone, kAlignmentB,
-         
-         
-         
+        // CUTLASS 2.x requires a row-major logical epilogue.  The visitor's
+        // explicit store stride below still writes column-major [N,M]
+        // physical storage, which is row-major [M,N] to the model.
         ElementOutput, cutlass::layout::RowMajor, kAlignmentOutput,
         ElementAccumulator, ElementCompute,
         cutlass::arch::OpClassTensorOp, cutlass::arch::Sm80,
@@ -401,10 +401,10 @@ using VisitorUniversal = typename VisitorKernel::Base;
 using Epilogue = typename VisitorUniversal::Epilogue;
 using FusionCallbacks = typename Epilogue::FusionCallbacks;
 
- 
- 
- 
- 
+// Split-K uses the same dual INT4 tensor-core mainloop but defers all scale,
+// BF16 rounding, and residual work until exact INT32 partials have been
+// reduced.  A 16-byte vector store keeps the workspace write coalesced for
+// both BF16 and INT32 visitor instantiations.
 constexpr int kPartialAlignment = 8;
 using PartialOutputTileThreadMap =
     cutlass::epilogue::threadblock::OutputTileThreadLayout<
@@ -434,13 +434,13 @@ using PartialVisitorUniversal = typename PartialVisitorKernel::Base;
 using PartialEpilogue = typename PartialVisitorUniversal::Epilogue;
 using PartialFusionCallbacks = typename PartialEpilogue::FusionCallbacks;
 
- 
- 
- 
- 
- 
- 
- 
+// Occupancy candidate for the long-K Prefix Down.  The accepted kernel uses
+// four M64xN32 warps per CTA and is register-bound at 232 registers/thread.
+// Splitting each M64 warp accumulator into two M32 accumulators keeps the
+// exact CTA tile, global traffic, INT32 accumulation order, and epilogue
+// rounding, while doubling the participating warps and halving per-thread
+// accumulator ownership.  This targets the measured Prefix Down bottleneck
+// without changing the resident W4 representation.
 using WarpShapeM32 = cutlass::gemm::GemmShape<32, 32, 128>;
 using OutputTileThreadMapM32 =
     cutlass::epilogue::threadblock::OutputTileThreadLayout<
@@ -667,8 +667,8 @@ struct DualPlaneKernel {
         weight_iterator, low_iterator, high_iterator,
         low_accumulator, high_accumulator);
 
-     
-     
+    // q = low_u4 + 16 * high_s4.  Combine while both results are still
+    // exact INT32 fragments, before any FP32 scaling or BF16 rounding.
     CUTLASS_PRAGMA_UNROLL
     for (int index = 0; index < DualMma::FragmentC::kElements; ++index) {
       low_accumulator[index] += 16 * high_accumulator[index];
@@ -811,13 +811,13 @@ __global__ void reduce_dual_plane_splitk_residual_kernel(
       __bfloat162float(rounded), __bfloat162float(residual[index])));
 }
 
- 
- 
- 
- 
- 
- 
- 
+// Fixed pi0.5 Prefix-Down reduction.  The generic kernel derives row/column
+// with an integer divide for every one of the 544*2048 output elements and
+// moves one scalar per thread.  This exact-shape successor maps row directly
+// to grid.y and consumes four adjacent columns per thread.  It preserves the
+// scalar split accumulation, FP32 multiply order, intermediate BF16 rounding,
+// residual addition, and final BF16 rounding exactly; only address generation
+// and global-memory transaction width change.
 template <int Splits>
 __global__ void reduce_dual_plane_splitk_residual_m544n2048_vec4_kernel(
     const ElementAccumulator* __restrict__ workspace,
@@ -1043,7 +1043,7 @@ void launch_dual_plane_splitk(
   kernel<<<grid, Kernel::kThreadCount, shared_bytes, stream>>>(params);
 }
 
-}   
+}  // namespace dyq_dual_int4_w4a8
 
 void cutlass_w4a8_dual_int4_splitk_residual_out_cuda(
     torch::Tensor low_plane, torch::Tensor high_plane,
@@ -1232,8 +1232,8 @@ void cutlass_w4a8_dual_int4_scaled_out_cuda(
   auto* result = reinterpret_cast<ElementOutput*>(
       output.data_ptr<at::BFloat16>());
 
-   
-   
+  // Visitor coordinates are transposed [N,M]. Build every tree node
+  // explicitly; the CUTLASS aggregate order is ChildOps..., NodeOp.
   typename Accum::Arguments accumulator_args{};
   typename WeightScale::Arguments weight_args{};
   weight_args.ptr_col =
@@ -1512,8 +1512,8 @@ void cutlass_w4a8_dual_int4_gate_up_product_out_cuda(
   multiply_input_args.op_2 = multiply_input_op;
 
   typename Store::Arguments store_args{};
-   
-   
+  // ptr_aux only supplies the coordinate tensor's base; compact mode never
+  // dereferences it through the generic store path.
   store_args.ptr_aux = compact;
   store_args.ptr_compact_product = compact;
   store_args.ptr_tile_max = tile_max.data_ptr<float>();

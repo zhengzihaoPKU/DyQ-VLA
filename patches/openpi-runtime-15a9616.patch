@@ -1,0 +1,127 @@
+diff --git a/src/openpi/models_pytorch/gemma_pytorch.py b/src/openpi/models_pytorch/gemma_pytorch.py
+index ecc597a..85108f0 100644
+--- a/src/openpi/models_pytorch/gemma_pytorch.py
++++ b/src/openpi/models_pytorch/gemma_pytorch.py
+@@ -197,7 +197,10 @@ class PaliGemmaWithExpertModel(nn.Module):
+                 scaling = self.paligemma.language_model.layers[layer_idx].self_attn.scaling
+ 
+                 # Attention computation
+-                att_output, _ = modeling_gemma.eager_attention_forward(
++                attention_forward = modeling_gemma.eager_attention_forward
++                if self.paligemma.config.text_config._attn_implementation == "sdpa":
++                    attention_forward = modeling_gemma.sdpa_attention_forward
++                att_output, _ = attention_forward(
+                     self.paligemma.language_model.layers[layer_idx].self_attn,
+                     query_states,
+                     key_states,
+diff --git a/src/openpi/models_pytorch/pi0_pytorch.py b/src/openpi/models_pytorch/pi0_pytorch.py
+index e68ddb7..ef44274 100644
+--- a/src/openpi/models_pytorch/pi0_pytorch.py
++++ b/src/openpi/models_pytorch/pi0_pytorch.py
+@@ -227,11 +227,14 @@ class PI0Pytorch(nn.Module):
+ 
+         embs = torch.cat(embs, dim=1)
+         pad_masks = torch.cat(pad_masks, dim=1)
+-        att_masks = torch.tensor(att_masks, dtype=torch.bool, device=pad_masks.device)
+-
+-        # Get batch size from the first dimension of the concatenated tensors
++        # Prefix image/language tokens all share one bidirectional block, so
++        # this mask is identically zero.  Construct it on device rather than
++        # copying a Python list to CUDA on every inference; host-to-device
++        # tensor construction is also illegal during CUDA Graph capture.
+         bsize = pad_masks.shape[0]
+-        att_masks = att_masks[None, :].expand(bsize, len(att_masks))
++        att_masks = torch.zeros(
++            (bsize, pad_masks.shape[1]), dtype=torch.bool, device=pad_masks.device
++        )
+ 
+         return embs, pad_masks, att_masks
+ 
+@@ -309,8 +312,14 @@ class PI0Pytorch(nn.Module):
+ 
+         embs = torch.cat(embs, dim=1)
+         pad_masks = torch.cat(pad_masks, dim=1)
+-        att_masks = torch.tensor(att_masks, dtype=embs.dtype, device=embs.device)
+-        att_masks = att_masks[None, :].expand(bsize, len(att_masks))
++        # The suffix dependency pattern is static: pi0.5 starts one new action
++        # block, while pi0 additionally starts the preceding state block.
++        # Device-side construction preserves the exact values and is CUDA
++        # Graph capturable.
++        att_masks = torch.zeros(
++            (bsize, embs.shape[1]), dtype=embs.dtype, device=embs.device
++        )
++        att_masks[:, : (1 if self.pi05 else 2)] = 1
+ 
+         return embs, pad_masks, att_masks, adarms_cond
+ 
+diff --git a/src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py b/src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py
+index d052977..f50834b 100644
+--- a/src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py
++++ b/src/openpi/models_pytorch/transformers_replace/models/gemma/modeling_gemma.py
+@@ -218,6 +218,8 @@ def _gated_residual(x, y, gate):
+     Returns:
+         x + y if gate is None, otherwise x + y * gate
+     """
++    if hasattr(y, "resolve_residual"):
++        return y.resolve_residual(x, gate)
+     if x is None and y is None:
+         return None
+     if x is None or y is None:
+@@ -253,6 +255,44 @@ def eager_attention_forward(
+     return attn_output, attn_weights
+ 
+ 
++def sdpa_attention_forward(
++    module: nn.Module,
++    query: torch.Tensor,
++    key: torch.Tensor,
++    value: torch.Tensor,
++    attention_mask: Optional[torch.Tensor],
++    scaling: float,
++    dropout: float = 0.0,
++    **kwargs,
++):
++    """Inference SDPA path with the same GQA expansion and mask semantics.
++
++    SM80's fused SDPA backend is substantially faster for pi0.5's fixed
++    head_dim=256 shapes when K/V are explicitly expanded.  PyTorch's native
++    ``enable_gqa`` path currently falls back to a slower math kernel here, so
++    keep the existing view-based repeat rather than materializing another KV
++    cache.  Selection remains explicit through ``_attn_implementation``;
++    eager is still available as the numerical oracle.
++    """
++    del kwargs
++    key_states = repeat_kv(key, module.num_key_value_groups)
++    value_states = repeat_kv(value, module.num_key_value_groups)
++    causal_mask = None
++    if attention_mask is not None:
++        causal_mask = attention_mask[:, :, :, : key_states.shape[-2]]
++        if causal_mask.dtype != query.dtype and causal_mask.dtype != torch.bool:
++            causal_mask = causal_mask.to(query.dtype)
++    attn_output = nn.functional.scaled_dot_product_attention(
++        query,
++        key_states,
++        value_states,
++        attn_mask=causal_mask,
++        dropout_p=dropout,
++        scale=scaling,
++    )
++    return attn_output.transpose(1, 2).contiguous(), None
++
++
+ class GemmaAttention(nn.Module):
+     """Multi-headed attention from 'Attention Is All You Need' paper"""
+ 
+diff --git a/src/openpi/shared/download.py b/src/openpi/shared/download.py
+--- a/src/openpi/shared/download.py
++++ b/src/openpi/shared/download.py
+@@ -136,6 +136,9 @@ def _download_fsspec(url: str, local_path: pathlib.Path, **kwargs) -> None:
+             current_size = sum(f.stat().st_size for f in [*local_path.rglob("*"), local_path] if f.is_file())
+             pbar.update(current_size - pbar.n)
+             time.sleep(1)
++        # Propagate download failures before a partial file becomes a cache hit.
++        # A completed Future can hold an exception instead of a valid download.
++        future.result()
+         pbar.update(total_size - pbar.n)
+ 
+ 

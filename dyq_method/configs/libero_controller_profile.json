@@ -1,0 +1,42 @@
+{
+  "schema": "dyq-clean-controller-profile-v1",
+  "status": "validated on the paired LIBERO-10 evaluation",
+  "profile_protocol": "dyq-two-plan-p4f4-p8f4",
+  "reference_plan": [4, 4],
+  "profiles": [
+    {
+      "prefix_bits": 4,
+      "flow_bits": 4,
+      "latency_ms": 32.672982,
+      "translation_error_q90": 0.023163706426452803,
+      "rotation_error_q90": 0.030161226278050977,
+      "safe_fallback": false
+    },
+    {
+      "prefix_bits": 8,
+      "flow_bits": 4,
+      "latency_ms": 33.201964,
+      "translation_error_q90": 0.022344858726926053,
+      "rotation_error_q90": 0.0276749690644968,
+      "safe_fallback": true
+    }
+  ],
+  "constants": {
+    "translation_deficit_threshold": 0.25,
+    "angular_acceleration_threshold": 0.02,
+    "rotation_retention": 0.967,
+    "repay_rotation_debt": true,
+    "correct_transition_translation": false
+  },
+  "scope": {
+    "prefix_a4_module_scope": "gate_up",
+    "prefix_a4_layers": [12, 13, 14, 15, 16, 17],
+    "flow_activation": "A4 for both plans",
+    "runtime_extra_forward": false,
+    "runtime_new_indicator": false,
+    "runtime_phase_rule": false
+  },
+  "evidence": {
+    "formal_500": "results/formal_libero10_500/formal_paired_analysis.json"
+  }
+}

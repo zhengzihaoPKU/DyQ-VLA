@@ -1,0 +1,892 @@
+diff --git a/marlin/marlin_cuda_kernel.cu b/marlin/marlin_cuda_kernel.cu
+index ae4cef5..a955051 100644
+--- a/marlin/marlin_cuda_kernel.cu
++++ b/marlin/marlin_cuda_kernel.cu
+@@ -20,10 +20,13 @@
+ 
+ 
+ #include <cuda.h>
++#include <cuda_bf16.h>
+ #include <cuda_fp16.h>
+ #include <cuda_runtime.h>
+ #include <iostream>
+ 
++// Build with DYQ_PTXAS_VERBOSE=1 to audit per-variant register pressure before
++// expanding any production tile.
+ 
+ constexpr int ceildiv(int a, int b) {
+   return (a + b - 1) / b;
+@@ -54,12 +57,16 @@ using FragS = Vec<half2, 1>; // quantization scales
+ __device__ inline void cp_async4_pred(void* smem_ptr, const void* glob_ptr, bool pred = true) {
+   const int BYTES = 16;
+   uint32_t smem = static_cast<uint32_t>(__cvta_generic_to_shared(smem_ptr));
++  // A predicated-off cp.async leaves the destination unchanged; it does not
++  // zero-fill it.  The final M tile of pi0.5 prefix has only 8 valid rows, so
++  // stale shared-memory values were intermittently consumed for the padded
++  // rows during CUDA Graph replay.  The optional source-size operand gives
++  // cp.async its specified zero-fill semantics without touching an invalid
++  // global address when source_bytes is zero.
++  const int source_bytes = pred ? BYTES : 0;
+   asm volatile(
+-    "{\n"
+-    "   .reg .pred p;\n"
+-    "   setp.ne.b32 p, %0, 0;\n"
+-    "   @p cp.async.cg.shared.global [%1], [%2], %3;\n"
+-    "}\n" :: "r"((int) pred), "r"(smem), "l"(glob_ptr), "n"(BYTES)
++    "cp.async.cg.shared.global [%0], [%1], %2, %3;\n"
++    :: "r"(smem), "l"(glob_ptr), "n"(BYTES), "r"(source_bytes)
+   );
+ }
+ 
+@@ -103,6 +110,21 @@ __device__ inline void mma(const FragA& a_frag, const FragB& frag_b, FragC& frag
+   );
+ }
+ 
++// Native SM80 BF16 tensor-core path.  The fragment register layout is the
++// same b32 layout used by FP16; only the MMA operand interpretation changes.
++__device__ inline void mma_bf16(const FragA& a_frag, const FragB& frag_b, FragC& frag_c) {
++  const uint32_t* a = reinterpret_cast<const uint32_t*>(&a_frag);
++  const uint32_t* b = reinterpret_cast<const uint32_t*>(&frag_b);
++  float* c = reinterpret_cast<float*>(&frag_c);
++  asm volatile(
++    "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
++    "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%10,%11,%12,%13};\n"
++    : "=f"(c[0]), "=f"(c[1]), "=f"(c[2]), "=f"(c[3])
++    :  "r"(a[0]),  "r"(a[1]),  "r"(a[2]),  "r"(a[3]),  "r"(b[0]),  "r"(b[1]),
++       "f"(c[0]),  "f"(c[1]),  "f"(c[2]),  "f"(c[3])
++  );
++}
++
+ // Instruction for loading a full 16x16 matrix fragment of operand A from shared memory, directly in tensor core layout.
+ __device__ inline void ldsm4(FragA& frag_a, const void* smem_ptr) {
+   uint32_t* a = reinterpret_cast<uint32_t*>(&frag_a);
+@@ -151,6 +173,103 @@ __device__ inline FragB dequant(int q) {
+   return frag_b;
+ }
+ 
++// Keep Marlin's two-LOP3 signed INT4 decode, then convert the four exact
++// integer values to BF16 registers.  This avoids scalar global unpacking and
++// preserves the original register-dequant/MMA overlap.
++__device__ inline FragB dequant_bf16(int q) {
++  FragB fp16 = dequant(q);
++  FragB bf16;
++  #pragma unroll
++  for (int i = 0; i < 2; i++) {
++    const half2 value = fp16[i];
++    const __nv_bfloat162 converted = __floats2bfloat162_rn(
++        __half2float(__low2half(value)),
++        __half2float(__high2half(value)));
++    reinterpret_cast<uint32_t*>(&bf16)[i] =
++        *reinterpret_cast<const uint32_t*>(&converted);
++  }
++  return bf16;
++}
++
++// Small-M canonical kernels are not accumulator-register limited.  On those
++// kernels, building the exact INT4 values directly in BF16 avoids four scalar
++// FP16->FP32 conversions per fragment and was faster in the isolated flow
++// screen.  Keep this separate from the large-M decode so the prefix compiler
++// schedule and reduction path remain untouched.
++__device__ inline FragB dequant_bf16_direct(int q) {
++  const int LO = 0x000f000f;
++  const int EX = 0x43004300;
++  const int SUB = 0x43084308;
++  const int lo = lop3<(0xf0 & 0xcc) | 0xaa>(q, LO, EX);
++  const int hi = lop3<(0xf0 & 0xcc) | 0xaa>(q >> 4, LO, EX);
++  FragB bf16;
++  const __nv_bfloat162 low_values = __hsub2(
++      *reinterpret_cast<const __nv_bfloat162*>(&lo),
++      *reinterpret_cast<const __nv_bfloat162*>(&SUB));
++  const __nv_bfloat162 high_values = __hsub2(
++      *reinterpret_cast<const __nv_bfloat162*>(&hi),
++      *reinterpret_cast<const __nv_bfloat162*>(&SUB));
++  reinterpret_cast<uint32_t*>(&bf16)[0] =
++      *reinterpret_cast<const uint32_t*>(&low_values);
++  reinterpret_cast<uint32_t*>(&bf16)[1] =
++      *reinterpret_cast<const uint32_t*>(&high_values);
++  return bf16;
++}
++
++// Materialize one virtual Marlin int4 load directly from DyQ's canonical
++// N-major/K-packed W4 bitstream.  The returned register has exactly the same
++// nibble order as the offline Marlin pack, but no converted weight tensor is
++// ever allocated or written.  Canonical signed two's-complement nibbles map to
++// Marlin's q+8 representation by toggling the sign bit (xor 8).
++__device__ inline int4 load_shared_canonical_as_marlin(
++    const uint8_t* canonical_weight, int local_k_block,
++    int local_n_chunk, int index, int weight_k_bytes,
++    int tile_n_base, int tile_k_byte_base) {
++  int4 result;
++  int* words = reinterpret_cast<int*>(&result);
++
++  // One int4 load always covers 32 consecutive Marlin nibbles. Therefore
++  // k_block, n_chunk, and index are invariant across all four output words;
++  // the previous diagnostic implementation recomputed 64-bit div/mod for
++  // every nibble and generated a 25 MiB PTX file. Within one word, Marlin's
++  // [0,2,4,6,1,3,5,7] permutation means each low/high nibble pair comes from
++  // the same canonical byte, so only four shared-byte loads are required.
++  const int r = index & 3;
++  const int n_inner_low = index >> 2;
++  const int k_word_global = tile_k_byte_base + local_k_block * 8;
++
++  // Keep the four words fully unrolled: on SM80 the extra shared-load and
++  // bit-manipulation ILP outweighs the register spill cost of the M64 tile.
++  #pragma unroll
++  for (int word = 0; word < 4; word++) {
++    const int n_base = tile_n_base +
++        (local_n_chunk * 4 + word) * 16 + n_inner_low;
++    const uint2 first_row = *reinterpret_cast<const uint2*>(
++        canonical_weight + static_cast<int64_t>(n_base) * weight_k_bytes +
++        k_word_global);
++    const uint2 second_row = *reinterpret_cast<const uint2*>(
++        canonical_weight + static_cast<int64_t>(n_base + 8) * weight_k_bytes +
++        k_word_global);
++    const uint32_t pair_selector =
++        static_cast<uint32_t>(r | ((r + 4) << 4));
++    const uint32_t first_pair =
++        __byte_perm(first_row.x, first_row.y, pair_selector);
++    const uint32_t second_pair =
++        __byte_perm(second_row.x, second_row.y, pair_selector);
++    const uint32_t lane_bytes =
++        __byte_perm(first_pair, second_pair, 0x5410);
++    auto compact_low_nibbles = [](uint32_t value) {
++      value &= 0x0f0f0f0fu;
++      value = (value | (value >> 4)) & 0x00ff00ffu;
++      return (value | (value >> 8)) & 0x0000ffffu;
++    };
++    const uint32_t packed = compact_low_nibbles(lane_bytes) |
++        (compact_low_nibbles(lane_bytes >> 4) << 16);
++    words[word] = static_cast<int>(packed ^ 0x88888888u);
++  }
++  return result;
++}
++
+ // Multiply dequantized values by the corresponding quantization scale; used only for grouped quantization.
+ __device__ inline void scale(FragB& frag_b, FragS& frag_s, int i) {
+   half2 s = __half2half2(reinterpret_cast<__half*>(&frag_s)[i]);
+@@ -158,6 +277,24 @@ __device__ inline void scale(FragB& frag_b, FragS& frag_s, int i) {
+   frag_b[1] = __hmul2(frag_b[1], s);
+ }
+ 
++// Apply one per-output-channel FP32 scale to the four exact INT4 values in a
++// BF16 B fragment, then round each product to BF16 before Tensor Core MMA.
++// This matches weight = BF16(q * scale); scaling the FP32 accumulator in the
++// epilogue does not.
++__device__ inline void scale_qdq_bf16(
++    FragB& frag_b, float scale_value) {
++#pragma unroll
++  for (int pair = 0; pair < 2; ++pair) {
++    const auto values =
++        *reinterpret_cast<const __nv_bfloat162*>(&frag_b[pair]);
++    const __nv_bfloat162 scaled = __floats2bfloat162_rn(
++        __bfloat162float(__low2bfloat16(values)) * scale_value,
++        __bfloat162float(__high2bfloat16(values)) * scale_value);
++    reinterpret_cast<std::uint32_t*>(&frag_b)[pair] =
++        *reinterpret_cast<const std::uint32_t*>(&scaled);
++  }
++}
++
+ // Wait until barrier reaches `count`, then lock for current threadblock.
+ __device__ inline void barrier_acquire(int* lock, int count) {
+   if (threadIdx.x == 0) {
+@@ -175,7 +312,14 @@ __device__ inline void barrier_release(int* lock, bool reset = false) {
+   __syncthreads();
+   if (threadIdx.x == 0) {
+     if (reset) {
+-      lock[0] = 0;
++      // The final reducer also publishes the completed partial sum.  A plain
++      // store can make the zero visible before those global writes on SM80,
++      // allowing a later graph replay to acquire a stale output slice.  Match
++      // the non-final release path with an explicit GPU-scope release store.
++      int zero = 0;
++      asm volatile ("fence.acq_rel.gpu;\n");
++      asm volatile ("st.global.release.gpu.b32 [%0], %1;\n"
++                    : : "l"(lock), "r"(zero));
+       return;
+     }
+     int val = 1;
+@@ -185,6 +329,14 @@ __device__ inline void barrier_release(int* lock, bool reset = false) {
+   }
+ }
+ 
++__device__ __forceinline__ __nv_bfloat16 marlin_gelu_tanh_bf16(
++    __nv_bfloat16 input) {
++  const float x = __bfloat162float(input);
++  const float inner =
++      0.7978845608028654f * (x + 0.044715f * x * x * x);
++  return __float2bfloat16_rn(0.5f * x * (1.0f + tanhf(inner)));
++}
++
+ 
+ template <
+   const int threads, // number of threads in a threadblock
+@@ -192,7 +344,12 @@ template <
+   const int thread_n_blocks, // same for n dimension (output) 
+   const int thread_k_blocks, // same for k dimension (reduction)
+   const int stages, // number of stages for the async global->shared fetch pipeline
+-  const int group_blocks = -1 // number of consecutive 16x16 blocks with a separate quantization scale
++  const int group_blocks = -1, // number of consecutive 16x16 blocks with a separate quantization scale
++  const bool bfloat16 = false,
++  const bool canonical_weight = false,
++  const bool fused_residual = false,
++  const bool fused_gate_up = false,
++  const bool independent_qdq = false
+ >
+ __global__ void Marlin(
+   const int4* __restrict__ A, // fp16 input matrix of shape mxk 
+@@ -202,8 +359,23 @@ __global__ void Marlin(
+   int  prob_m, // batch dimension m
+   int  prob_n, // output dimension n
+   int  prob_k, // reduction dimension k
+-  int* locks // extra global storage for barrier synchronization 
++  int* locks, // extra global storage for barrier synchronization
++  const int4* __restrict__ residual,
++  const int4* __restrict__ gate
+ ) {
++  static_assert(!bfloat16 || group_blocks == -1,
++                "the BF16 production path currently supports per-channel scales only");
++  static_assert(!canonical_weight || bfloat16,
++                "canonical virtual Marlin loads are only implemented for BF16");
++  static_assert(!fused_residual || (canonical_weight && bfloat16),
++                "residual epilogue is only implemented for canonical BF16");
++  static_assert(!fused_gate_up || (canonical_weight && bfloat16),
++                "GateUp epilogue is only implemented for canonical BF16");
++  static_assert(!(fused_residual && fused_gate_up),
++                "residual and GateUp epilogues are mutually exclusive");
++  static_assert(!independent_qdq || (canonical_weight && bfloat16 &&
++                                    group_blocks == -1),
++                "independent QDQ requires canonical per-channel BF16 W4");
+   // Each threadblock processes one "stripe" of the B matrix with (roughly) the same size, which might involve multiple 
+   // column "slices" (of width 16 * `thread_n_blocks`). Stripes are defined as shown in the 3x3 matrix 5 SM example: 
+   //   0 1 3 
+@@ -225,7 +397,7 @@ __global__ void Marlin(
+   int iters = ceildiv(k_tiles * n_tiles * parallel, gridDim.x);
+   // Ensure that the number of tiles in each stripe is a multiple of the groupsize; this avoids an annoying special case
+   // where a stripe starts in the middle of group.
+-  if (group_blocks != -1)
++  if constexpr (group_blocks != -1)
+     iters = (group_blocks / thread_k_blocks) * ceildiv(iters, (group_blocks / thread_k_blocks));
+ 
+   int slice_row = (iters * blockIdx.x) % k_tiles;
+@@ -239,6 +411,12 @@ __global__ void Marlin(
+   if (slice_col_par >= n_tiles) {
+     A += (slice_col_par / n_tiles) * 16 * thread_m_blocks * prob_k / 8;
+     C += (slice_col_par / n_tiles) * 16 * thread_m_blocks * prob_n / 8;
++    if constexpr (fused_residual)
++      residual += (slice_col_par / n_tiles) *
++          16 * thread_m_blocks * prob_n / 8;
++    else if constexpr (fused_gate_up)
++      residual += (slice_col_par / n_tiles) *
++          16 * thread_m_blocks * prob_n / 16;
+     locks += (slice_col_par / n_tiles) * n_tiles;
+     slice_col = slice_col_par % n_tiles;
+   }
+@@ -272,6 +450,10 @@ __global__ void Marlin(
+     if (slice_col == n_tiles) {
+       A += 16 * thread_m_blocks * prob_k / 8;
+       C += 16 * thread_m_blocks * prob_n / 8;
++      if constexpr (fused_residual)
++        residual += 16 * thread_m_blocks * prob_n / 8;
++      else if constexpr (fused_gate_up)
++        residual += 16 * thread_m_blocks * prob_n / 16;
+       locks += n_tiles;
+       slice_col = 0;
+     }
+@@ -323,7 +505,7 @@ __global__ void Marlin(
+   int s_sh_rd;
+   // We use a different scale layout for grouped and column-wise quantization as we scale a `half2` tile in column-major
+   // layout in the former and in row-major in the latter case.
+-  if (group_blocks != -1)
++  if constexpr (group_blocks != -1)
+     s_sh_rd = 8 * ((threadIdx.x / 32) % (thread_n_blocks / 4)) + (threadIdx.x % 32) / 4;
+   else
+     s_sh_rd = 8 * ((threadIdx.x / 32) % (thread_n_blocks / 4)) + (threadIdx.x % 32) % 4;
+@@ -370,11 +552,47 @@ __global__ void Marlin(
+   int4* sh_a = sh;
+   int4* sh_b = sh_a + (stages * a_sh_stage);
+   int4* sh_s = sh_b + (stages * b_sh_stage);
++  // The canonical path does not use Marlin's transformed-B staging area.  Use
++  // that region for the raw W4 pipeline so each N row can receive a 16-byte
++  // bank-conflict-breaking pad without increasing the 96 KiB allocation.
++  // The padded pipeline may overlap sh_s, which is safe because per-column
++  // scales are fetched only after all K tiles have been consumed.
++  uint8_t* sh_b_canonical = reinterpret_cast<uint8_t*>(sh_b);
+   // Register storage for double buffer of shared memory reads. 
+   FragA frag_a[2][thread_m_blocks];
+   I4 frag_b_quant[2];
+   FragC frag_c[thread_m_blocks][4][2];
+   FragS frag_s[2][4];
++  float qdq_scales[8];
++  int canonical_tile_row = slice_row;
++
++  // Marlin's packed per-column scale layout is already the layout expected by
++  // the B fragments.  Load it directly into both register buffers before the
++  // raw canonical-W4 pipeline reuses the shared scale region.
++  auto load_qdq_scales = [&] () {
++    if constexpr (independent_qdq) {
++      // Before MMA, scale ownership follows the B fragment (lane / 4), not
++      // the output epilogue (lane % 4).  Using the latter makes every N8 tile
++      // consume all eight channel scales along K and produces their average.
++      const int qdq_s_rd =
++          8 * ((threadIdx.x / 32) % (thread_n_blocks / 4)) +
++          (threadIdx.x % 32) / 4;
++      // Independent QDQ owns FP32 scales.  Each legacy int4 scale slot held
++      // eight FP16 values, so its FP32 equivalent is two float4 loads.
++      const auto* qdq_scale_ptr = reinterpret_cast<const float4*>(s) +
++          2 * (s_sh_stride * slice_col + qdq_s_rd);
++      const float4 first = qdq_scale_ptr[0];
++      const float4 second = qdq_scale_ptr[1];
++      qdq_scales[0] = first.x;
++      qdq_scales[1] = first.y;
++      qdq_scales[2] = first.z;
++      qdq_scales[3] = first.w;
++      qdq_scales[4] = second.x;
++      qdq_scales[5] = second.y;
++      qdq_scales[6] = second.z;
++      qdq_scales[7] = second.w;
++    }
++  };
+ 
+   // Zero accumulators.
+   auto zero_accums = [&] () {
+@@ -396,17 +614,57 @@ __global__ void Marlin(
+         );
+       }
+       int4* sh_b_stage = sh_b + b_sh_stage * pipe;
++      if constexpr (canonical_weight) {
++        constexpr int tile_k = 16 * thread_k_blocks;
++        constexpr int tile_n = 16 * thread_n_blocks;
++        constexpr int tile_k_bytes = tile_k / 2;
++        constexpr int canonical_row_bytes = tile_k_bytes + 16;
++        constexpr int canonical_stage_bytes =
++            tile_n * canonical_row_bytes;
++        constexpr int vectors_per_row = tile_k_bytes / 16;
++        constexpr int raw_vectors = tile_n * vectors_per_row;
++        static_assert(
++            stages * a_sh_stage * sizeof(int4) +
++                    stages * canonical_stage_bytes <=
++                96 * 1024,
++            "padded canonical W4 pipeline exceeds SM80 shared memory");
++        uint8_t* raw_stage =
++            sh_b_canonical + pipe * canonical_stage_bytes;
++        const int tile_n_base = slice_col * tile_n;
++        const int tile_k_byte_base = canonical_tile_row * tile_k_bytes;
++        for (int vector = threadIdx.x; vector < raw_vectors;
++             vector += threads) {
++          const int local_n = vector / vectors_per_row;
++          const int local_k_byte =
++              (vector % vectors_per_row) * 16;
++          cp_async4_stream(
++              reinterpret_cast<int4*>(
++                  raw_stage + local_n * canonical_row_bytes +
++                  local_k_byte),
++              reinterpret_cast<const int4*>(
++                  reinterpret_cast<const uint8_t*>(B) +
++                  static_cast<int64_t>(tile_n_base + local_n) *
++                      (prob_k / 2) +
++                  tile_k_byte_base + local_k_byte));
++        }
++      }
+       #pragma unroll
+       for (int i = 0; i < b_sh_wr_iters; i++) {
+-        cp_async4_stream(&sh_b_stage[b_sh_wr_delta * i + b_sh_wr], B_ptr[i]);
++        if constexpr (!canonical_weight) {
++          cp_async4_stream(&sh_b_stage[b_sh_wr_delta * i + b_sh_wr], B_ptr[i]);
++        }
+         B_ptr[i] += b_gl_rd_delta_o;
+       }
++      if constexpr (canonical_weight)
++        canonical_tile_row++;
+       // Only fetch scales if this tile starts a new group
+-      if (group_blocks != -1 && pipe % (group_blocks / thread_k_blocks) == 0) {
++      if constexpr (group_blocks != -1) {
++        if (pipe % (group_blocks / thread_k_blocks) == 0) {
+         int4* sh_s_stage = sh_s + s_sh_stage * pipe;
+         if (s_sh_wr_pred)
+           cp_async4_stream(&sh_s_stage[s_sh_wr], &s[s_gl_rd]);
+         s_gl_rd += s_gl_rd_delta;
++        }
+       }
+     }
+     // Insert a fence even when we are winding down the pipeline to ensure that waiting is also correct at this point.
+@@ -414,10 +672,14 @@ __global__ void Marlin(
+   };
+ 
+   // Wait until the next thread tile has been loaded to shared memory.
+-  auto wait_for_stage = [&] () {
++  auto wait_for_stage = [&] (int pipe) {
+     // We only have `stages - 2` active fetches since we are double buffering and can only issue the next fetch when
+     // it is guaranteed that the previous shared memory load is fully complete (as it may otherwise be overwritten).
+-    cp_async_wait<stages - 2>();
++    if constexpr (canonical_weight) {
++      cp_async_wait<1>();
++    } else {
++      cp_async_wait<stages - 2>();
++    }
+     __syncthreads();
+   };
+ 
+@@ -426,7 +688,7 @@ __global__ void Marlin(
+     // It may seem inefficient that we reload the groups for every sub-tile; however, this does not seem to be a
+     // significant bottleneck, while some theoretically better attempts have lead to bad instruction ordering by the
+     // compiler and correspondingly a noticable drop in performance.
+-    if (group_blocks != -1) {
++    if constexpr (group_blocks != -1) {
+       int4* sh_s_stage = sh_s + s_sh_stage * ((group_blocks / thread_k_blocks) * (pipe / (group_blocks / thread_k_blocks)));
+       reinterpret_cast<int4*>(&frag_s[k % 2])[0] = sh_s_stage[s_sh_rd];
+     }
+@@ -434,8 +696,34 @@ __global__ void Marlin(
+     #pragma unroll
+     for (int i = 0; i < thread_m_blocks; i++)
+       ldsm4(frag_a[k % 2][i], &sh_a_stage[a_sh_rd_trans[k % b_sh_wr_iters][i]]);
+-    int4* sh_b_stage = sh_b + b_sh_stage * pipe;
+-    frag_b_quant[k % 2] = *reinterpret_cast<I4*>(&sh_b_stage[b_sh_rd_delta * (k % b_sh_wr_iters) + b_sh_rd]);
++    if constexpr (canonical_weight) {
++      // The canonical-to-Marlin transform is private to the consuming
++      // thread: the old path wrote one transformed int4 to shared memory and
++      // the same thread immediately read it back.  Form the exact fragment in
++      // registers instead, removing a 16-byte shared write, a 16-byte shared
++      // read, and a block-wide barrier for every fragment without changing
++      // the resident W4 bitstream or the arithmetic.
++      constexpr int tile_k = 16 * thread_k_blocks;
++      constexpr int tile_n = 16 * thread_n_blocks;
++      constexpr int tile_k_bytes = tile_k / 2;
++      constexpr int canonical_row_bytes = tile_k_bytes + 16;
++      constexpr int canonical_stage_bytes =
++          tile_n * canonical_row_bytes;
++      const uint8_t* raw_stage =
++          sh_b_canonical + pipe * canonical_stage_bytes;
++      const int local_k_block =
++          threadIdx.x / b_sh_stride +
++          (threads / b_sh_stride) * (k % b_sh_wr_iters);
++      const int local_n_int4 = threadIdx.x % b_sh_stride;
++      reinterpret_cast<int4*>(&frag_b_quant[k % 2])[0] =
++          load_shared_canonical_as_marlin(
++              raw_stage, local_k_block, local_n_int4 >> 5,
++              local_n_int4 & 31, canonical_row_bytes, 0, 0);
++    } else {
++      int4* sh_b_stage = sh_b + b_sh_stage * pipe;
++      frag_b_quant[k % 2] = *reinterpret_cast<I4*>(
++          &sh_b_stage[b_sh_rd_delta * (k % b_sh_wr_iters) + b_sh_rd]);
++    }
+   };
+ 
+   // Execute the actual tensor core matmul of a sub-tile. 
+@@ -445,17 +733,36 @@ __global__ void Marlin(
+     for (int j = 0; j < 4; j++) {
+       int b_quant = frag_b_quant[k % 2][j];
+       int b_quant_shift = b_quant >> 8;
+-      FragB frag_b0 = dequant(b_quant);
++      FragB frag_b0;
++      if constexpr (bfloat16) {
++        frag_b0 = dequant_bf16(b_quant);
++      } else {
++        frag_b0 = dequant(b_quant);
++      }
+       // If there are no groups, we can just scale the final output once and can avoid doing so for each weight.
+-      if (group_blocks != -1)
++      if constexpr (group_blocks != -1)
+         scale(frag_b0, frag_s[k % 2][j], 0);
+-      FragB frag_b1 = dequant(b_quant_shift);
+-      if (group_blocks != -1)
++      else if constexpr (independent_qdq)
++        scale_qdq_bf16(frag_b0, qdq_scales[2 * j + 0]);
++      FragB frag_b1;
++      if constexpr (bfloat16) {
++        frag_b1 = dequant_bf16(b_quant_shift);
++      } else {
++        frag_b1 = dequant(b_quant_shift);
++      }
++      if constexpr (group_blocks != -1)
+         scale(frag_b1, frag_s[k % 2][j], 1);
++      else if constexpr (independent_qdq)
++        scale_qdq_bf16(frag_b1, qdq_scales[2 * j + 1]);
+       #pragma unroll
+       for (int i = 0; i < thread_m_blocks; i++) {
+-        mma(frag_a[k % 2][i], frag_b0, frag_c[i][j][0]);
+-        mma(frag_a[k % 2][i], frag_b1, frag_c[i][j][1]);
++        if constexpr (bfloat16) {
++          mma_bf16(frag_a[k % 2][i], frag_b0, frag_c[i][j][0]);
++          mma_bf16(frag_a[k % 2][i], frag_b1, frag_c[i][j][1]);
++        } else {
++          mma(frag_a[k % 2][i], frag_b0, frag_c[i][j][0]);
++          mma(frag_a[k % 2][i], frag_b1, frag_c[i][j][1]);
++        }
+       }
+     }
+   };
+@@ -548,18 +855,26 @@ __global__ void Marlin(
+             int4 c_red = sh[c_sh_wr + i * c_sh_wr_delta];
+             #pragma unroll
+             for (int j = 0; j < 2 * 4; j++) {
+-              reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)] += __half2float(
+-                reinterpret_cast<__half*>(&c_red)[j]
+-              );
++              if constexpr (bfloat16) {
++                reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)] +=
++                    __bfloat162float(reinterpret_cast<__nv_bfloat16*>(&c_red)[j]);
++              } else {
++                reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)] +=
++                    __half2float(reinterpret_cast<__half*>(&c_red)[j]);
++              }
+             }
+           }
+           if (!last) {
+             int4 c;
+             #pragma unroll
+             for (int j = 0; j < 2 * 4; j++) {
+-              reinterpret_cast<__half*>(&c)[j] = __float2half(
+-                reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)]
+-              );
++              if constexpr (bfloat16) {
++                reinterpret_cast<__nv_bfloat16*>(&c)[j] = __float2bfloat16_rn(
++                    reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)]);
++              } else {
++                reinterpret_cast<__half*>(&c)[j] = __float2half(
++                    reinterpret_cast<float*>(&frag_c)[4 * 2 * 4 * (i / 4) + 4 * j + (i % 4)]);
++              }
+             }
+             C[c_gl_wr + c_gl_wr_delta_o * (i / 2) + c_gl_wr_delta_i * (i % 2)] = c;
+           }
+@@ -586,10 +901,19 @@ __global__ void Marlin(
+ 
+     // We first reorder in shared memory to guarantee the most efficient final global write patterns
+     auto write = [&] (int idx, float c0, float c1, FragS& s) {
+-      half2 res = __halves2half2(__float2half(c0), __float2half(c1));
+-      if (group_blocks == -1) // for per-column quantization we finally apply the scale here
+-        res = __hmul2(res, s[0]);
+-      ((half2*) sh)[idx] = res;
++      if constexpr (bfloat16) {
++        const half2 scales = s[0];
++        if (group_blocks == -1 && !independent_qdq) {
++          c0 *= __half2float(__low2half(scales));
++          c1 *= __half2float(__high2half(scales));
++        }
++        ((__nv_bfloat162*) sh)[idx] = __floats2bfloat162_rn(c0, c1);
++      } else {
++        half2 res = __halves2half2(__float2half(c0), __float2half(c1));
++        if (group_blocks == -1) // for per-column quantization we finally apply the scale here
++          res = __hmul2(res, s[0]);
++        ((half2*) sh)[idx] = res;
++      }
+     };
+     if (threadIdx.x / 32 < thread_n_blocks / 4) {
+       #pragma unroll
+@@ -610,7 +934,66 @@ __global__ void Marlin(
+     #pragma unroll
+     for (int i = 0; i < ceildiv(16 * thread_m_blocks, threads / (2 * thread_n_blocks)); i++) {
+       if (c_gl_wr < c_gl_wr_end) {
+-        C[c_gl_wr] = sh[c_sh_rd];
++        if constexpr (fused_gate_up) {
++          // The immutable GateUp archive is ordered
++          // [gate0,up0,gate1,up1,...]. Two adjacent projection vectors
++          // therefore contain eight complete pairs. The even vector owner
++          // writes one half-width GELU(gate)*up vector.
++          const int source_column = c_gl_wr % c_gl_stride;
++          if ((source_column & 1) == 0) {
++            const int4 first = sh[c_sh_rd];
++            const int4 second = sh[c_sh_rd + 1];
++            int4 result;
++            #pragma unroll
++            for (int source = 0; source < 2; source++) {
++              const int4 values = source == 0 ? first : second;
++              #pragma unroll
++              for (int pair = 0; pair < 4; pair++) {
++                const __nv_bfloat16 gate_value =
++                    reinterpret_cast<const __nv_bfloat16*>(&values)[2 * pair];
++                const __nv_bfloat16 up_value =
++                    reinterpret_cast<const __nv_bfloat16*>(&values)[2 * pair + 1];
++                const __nv_bfloat16 activated =
++                    marlin_gelu_tanh_bf16(gate_value);
++                reinterpret_cast<__nv_bfloat16*>(&result)[4 * source + pair] =
++                    __float2bfloat16_rn(
++                        __bfloat162float(activated) *
++                        __bfloat162float(up_value));
++              }
++            }
++            const int destination_stride = c_gl_stride / 2;
++            const int destination =
++                (c_gl_wr / c_gl_stride) * destination_stride +
++                source_column / 2;
++            const_cast<int4*>(residual)[destination] = result;
++          }
++        } else if constexpr (fused_residual) {
++          int4 projected = sh[c_sh_rd];
++          const int4 residual_value = residual[c_gl_wr];
++          int4 result;
++          const int4 gate_value = gate == nullptr
++              ? int4{0, 0, 0, 0}
++              : gate[c_gl_wr % c_gl_stride];
++          #pragma unroll
++          for (int element = 0; element < 8; element++) {
++            __nv_bfloat16 projected_element =
++                reinterpret_cast<__nv_bfloat16*>(&projected)[element];
++            if (gate != nullptr) {
++              projected_element = __float2bfloat16_rn(
++                  __bfloat162float(projected_element) *
++                  __bfloat162float(
++                      reinterpret_cast<const __nv_bfloat16*>(&gate_value)[element]));
++            }
++            reinterpret_cast<__nv_bfloat16*>(&result)[element] =
++                __float2bfloat16_rn(
++                    __bfloat162float(
++                        reinterpret_cast<const __nv_bfloat16*>(&residual_value)[element]) +
++                    __bfloat162float(projected_element));
++          }
++          C[c_gl_wr] = result;
++        } else {
++          C[c_gl_wr] = sh[c_sh_rd];
++        }
+         c_gl_wr += c_gl_wr_delta;
+         c_sh_rd += c_sh_rd_delta;
+       }
+@@ -623,10 +1006,11 @@ __global__ void Marlin(
+     for (int i = 0; i < stages - 1; i++)
+       fetch_to_shared(i, i, i < slice_iters);
+     zero_accums();
+-    wait_for_stage();
++    wait_for_stage(0);
+     fetch_to_registers(0, 0);
+     a_gl_rd += a_gl_rd_delta_o * (stages - 1);
+   };
++  load_qdq_scales();
+   start_pipes();
+ 
+   // Main loop.
+@@ -641,7 +1025,7 @@ __global__ void Marlin(
+         if (k == b_sh_wr_iters - 2) {
+           fetch_to_shared((pipe + stages - 1) % stages, pipe, slice_iters >= stages);
+           pipe++;
+-          wait_for_stage();
++          wait_for_stage(pipe % stages);
+         }
+         matmul(k);
+       }
+@@ -657,13 +1041,13 @@ __global__ void Marlin(
+       cp_async_wait<0>();
+       bool last = slice_idx == slice_count - 1;
+       // For per-column scales, we only fetch them here in the final step before write-out
+-      if (group_blocks == -1 && last) {
++      if (group_blocks == -1 && last && !independent_qdq) {
+         if (s_sh_wr_pred)
+           cp_async4_stream(&sh_s[s_sh_wr], &s[s_gl_rd]);
+         cp_async_fence();
+       }
+       thread_block_reduce();
+-      if (group_blocks == -1 && last) {
++      if (group_blocks == -1 && last && !independent_qdq) {
+         cp_async_wait<0>();
+         __syncthreads();
+         if (threadIdx.x / 32 < thread_n_blocks / 4) {
+@@ -683,6 +1067,8 @@ __global__ void Marlin(
+       slice_col++;
+       init_slice();
+       if (slice_iters) {
++        if constexpr (canonical_weight)
++          canonical_tile_row = slice_row;
+         a_gl_rd = a_gl_stride * (threadIdx.x / a_gl_rd_delta_o) + (threadIdx.x % a_gl_rd_delta_o);
+         #pragma unroll
+         for (int i = 0; i < b_sh_wr_iters; i++)
+@@ -693,6 +1079,7 @@ __global__ void Marlin(
+             B_ptr[i] -= b_gl_stride;
+         }
+         s_gl_rd = s_sh_stride * slice_col + threadIdx.x;
++        load_qdq_scales();
+         start_pipes();
+       }
+     }
+@@ -712,23 +1099,26 @@ const int SHARED_MEM = 96 * 1024; // max shared memory on compute capability 8.6
+     group_blocks == GROUP_BLOCKS \
+   ) { \
+     cudaFuncSetAttribute( \
+-      Marlin<THREADS, THREAD_M_BLOCKS, THREAD_N_BLOCKS, THREAD_K_BLOCKS, STAGES, GROUP_BLOCKS>, \
++      Marlin<THREADS, THREAD_M_BLOCKS, THREAD_N_BLOCKS, THREAD_K_BLOCKS, STAGES, GROUP_BLOCKS, bfloat16, canonical_weight, fused_residual, fused_gate_up, independent_qdq>, \
+       cudaFuncAttributeMaxDynamicSharedMemorySize, \
+       SHARED_MEM \
+     ); \
+     Marlin< \
+-      THREADS, THREAD_M_BLOCKS, THREAD_N_BLOCKS, THREAD_K_BLOCKS, STAGES, GROUP_BLOCKS \
++      THREADS, THREAD_M_BLOCKS, THREAD_N_BLOCKS, THREAD_K_BLOCKS, STAGES, GROUP_BLOCKS, bfloat16, canonical_weight, fused_residual, fused_gate_up, independent_qdq \
+     ><<<blocks, THREADS, SHARED_MEM, stream>>>( \
+       A_ptr, B_ptr, C_ptr, s_ptr, \
+       prob_m, prob_n, prob_k, \
+-      locks \
++      locks, residual_ptr, gate_ptr \
+     ); \
+   }
+ 
+ const int ERR_PROB_SHAPE = 1;
+ const int ERR_KERN_SHAPE = 2;
+ 
+-int marlin_cuda(
++template <bool bfloat16 = false, bool canonical_weight = false,
++          bool fused_residual = false, bool fused_gate_up = false,
++          bool independent_qdq = false>
++int marlin_cuda_impl(
+   const void* A,
+   const void* B,
+         void* C,
+@@ -743,7 +1133,9 @@ int marlin_cuda(
+   int thread_k = -1,
+   int thread_n = -1,
+   int sms = -1,
+-  int max_par = 16
++  int max_par = 16,
++  const void* residual = nullptr,
++  const void* gate = nullptr
+ ) {
+   int tot_m = prob_m;
+   int tot_m_blocks = ceildiv(tot_m, 16);
+@@ -775,9 +1167,10 @@ int marlin_cuda(
+   const int4* A_ptr = (const int4*) A;
+   const int4* B_ptr = (const int4*) B;
+   int4* C_ptr = (int4*) C;
++  const int4* residual_ptr = (const int4*) residual;
++  const int4* gate_ptr = (const int4*) gate;
+   const int4* s_ptr = (const int4*) s;
+ 
+-  int cols = prob_n / thread_n;
+   int* locks = (int*) workspace;
+ 
+   int ret = 0;
+@@ -794,29 +1187,127 @@ int marlin_cuda(
+       i += 4 * (par - 1);
+       thread_m_blocks = 4;
+     }
++
++    // Consecutive host-side M partitions reuse the same global barrier
++    // storage.  Relying on every previous CTA to publish a reset before the
++    // next kernel launch made the final (often partial) M tile replay-order
++    // dependent.  Give each launch a clean barrier epoch.  This is at most a
++    // few KiB for the frozen pi0.5 shapes and is captured as a graph memset
++    // node rather than another compute kernel.
++    cudaMemsetAsync(
++        locks, 0,
++        static_cast<size_t>(prob_n / 128) * max_par * sizeof(int),
++        stream);
+     
+     // For compilation speed, we only define the kernel configurations that have seemed useful (in terms of performance)
+     // in our testing, however many more are, in principle, possible.
+-    if (false) {}
+-    CALL_IF(1,  8,  8, -1)
+-    CALL_IF(1,  8,  8,  8)
+-    CALL_IF(1, 16,  4, -1)
+-    CALL_IF(1, 16,  4,  8)
+-    CALL_IF(2, 16,  4, -1)
+-    CALL_IF(2, 16,  4,  8)
+-    CALL_IF(3, 16,  4, -1)
+-    CALL_IF(3, 16,  4,  8)
+-    CALL_IF(4, 16,  4, -1)
+-    CALL_IF(4, 16,  4,  8)
+-    else
+-      ret = ERR_KERN_SHAPE;
++    if constexpr (bfloat16) {
++      if (false) {}
++      CALL_IF(1,  8,  8, -1)
++      CALL_IF(1, 16,  4, -1)
++      CALL_IF(2, 16,  4, -1)
++      CALL_IF(3, 16,  4, -1)
++      CALL_IF(4, 16,  4, -1)
++      else
++        ret = ERR_KERN_SHAPE;
++    } else {
++      if (false) {}
++      CALL_IF(1,  8,  8, -1)
++      CALL_IF(1,  8,  8,  8)
++      CALL_IF(1, 16,  4, -1)
++      CALL_IF(1, 16,  4,  8)
++      CALL_IF(2, 16,  4, -1)
++      CALL_IF(2, 16,  4,  8)
++      CALL_IF(3, 16,  4, -1)
++      CALL_IF(3, 16,  4,  8)
++      CALL_IF(4, 16,  4, -1)
++      CALL_IF(4, 16,  4,  8)
++      else
++        ret = ERR_KERN_SHAPE;
++    }
+ 
+     A_ptr += 16 * thread_m_blocks * (prob_k / 8) * par;
+     C_ptr += 16 * thread_m_blocks * (prob_n / 8) * par;
++    if constexpr (fused_residual)
++      residual_ptr += 16 * thread_m_blocks * (prob_n / 8) * par;
++    else if constexpr (fused_gate_up)
++      residual_ptr += 16 * thread_m_blocks * (prob_n / 16) * par;
+   }
+ 
+   return ret;
+ }
+ 
++int marlin_cuda(
++  const void* A, const void* B, void* C, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace,
++  int groupsize = -1, int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<false, false>(
++      A, B, C, s, prob_m, prob_n, prob_k, workspace, groupsize, dev,
++      stream, thread_k, thread_n, sms, max_par);
++}
++
++int marlin_bf16_cuda(
++  const void* A, const void* B, void* C, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace,
++  int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<true, false>(
++      A, B, C, s, prob_m, prob_n, prob_k, workspace, -1, dev,
++      stream, thread_k, thread_n, sms, max_par);
++}
++
++int marlin_canonical_bf16_cuda(
++  const void* A, const void* B, void* C, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace,
++  int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<true, true>(
++      A, B, C, s, prob_m, prob_n, prob_k, workspace, -1, dev,
++      stream, thread_k, thread_n, sms, max_par);
++}
++
++int marlin_canonical_bf16_qdq_cuda(
++  const void* A, const void* B, void* C, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace,
++  int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<true, true, false, false, true>(
++      A, B, C, s, prob_m, prob_n, prob_k, workspace, -1, dev,
++      stream, thread_k, thread_n, sms, max_par);
++}
++
++int marlin_canonical_bf16_residual_cuda(
++  const void* A, const void* B, void* C, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace,
++  const void* residual, const void* gate,
++  int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<true, true, true>(
++      A, B, C, s, prob_m, prob_n, prob_k, workspace, -1, dev,
++      stream, thread_k, thread_n, sms, max_par, residual, gate);
++}
++
++int marlin_canonical_bf16_gate_up_cuda(
++  const void* A, const void* B, void* output, void* s,
++  int prob_m, int prob_n, int prob_k, void* workspace, void* scratch,
++  int dev = 0, cudaStream_t stream = 0,
++  int thread_k = -1, int thread_n = -1, int sms = -1,
++  int max_par = 16
++) {
++  return marlin_cuda_impl<true, true, false, true>(
++      A, B, scratch, s, prob_m, prob_n, prob_k, workspace, -1, dev,
++      stream, thread_k, thread_n, sms, max_par, output, nullptr);
++}
+ 
+ #endif

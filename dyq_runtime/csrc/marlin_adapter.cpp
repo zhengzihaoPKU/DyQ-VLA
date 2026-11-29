@@ -1,5 +1,5 @@
- 
- 
+// Marlin adapter, Apache-2.0. The pinned upstream implementation and the
+// DyQ BF16 extension are recorded in THIRD_PARTY_NOTICES.md.
 
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAStream.h>
@@ -84,7 +84,7 @@ void marlin_w4bf16_out_impl(torch::Tensor input,
   TORCH_CHECK(error == 0,
               "Marlin BF16 rejected shape with error code ", error);
 }
-}   
+}  // namespace
 
 void marlin_w4bf16_out_cuda(torch::Tensor input, torch::Tensor packed_weight,
                             torch::Tensor packed_scale, torch::Tensor workspace,
@@ -221,10 +221,10 @@ void marlin_canonical_w4bf16_gate_up_out_cuda(
   const int m = static_cast<int>(input.size(0));
   const int k = static_cast<int>(input.size(1));
   const int n = static_cast<int>(packed_weight.size(0));
-   
-   
-   
-   
+  // This first fused path is restricted to the frozen pi0.5 prefix width.
+  // Keep a full-shape graph-pool scratch tensor only for the small subset of
+  // slices requiring Marlin's exact cross-CTA BF16 partial reduction. Final
+  // projection values are otherwise never written to or read from DRAM.
   TORCH_CHECK(m > 0 && m <= 968 && m % 16 == 0 &&
                   n == 32768 && k == 2048,
               "fused GateUp supports only 16-aligned pi0.5 prefix "
@@ -316,7 +316,7 @@ void marlin_canonical_w4bf16_residual_out_impl(
               "canonical Marlin residual rejected shape with error code ",
               error);
 }
-}   
+}  // namespace
 
 void marlin_canonical_w4bf16_residual_out_cuda(
     torch::Tensor input, torch::Tensor packed_weight,

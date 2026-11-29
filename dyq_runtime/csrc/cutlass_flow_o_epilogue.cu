@@ -4,7 +4,7 @@
 #include "cutlass/gemm/kernel/gemm_universal_with_visitor.h"
 #include "cutlass/epilogue/threadblock/fusion/visitors.hpp"
 
- 
+// Keep CUTLASS's SM80 visitor templates ahead of PyTorch headers.
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -24,13 +24,13 @@ struct Identity {
   CUTLASS_HOST_DEVICE T operator()(T const& value) const { return value; }
 };
 
- 
- 
- 
- 
- 
- 
- 
+// Exact action-expert O boundary:
+//
+//   BF16(GEMM) -> BF16(projected * gate) -> BF16(residual + gated)
+//
+// The mainloop matches production FlowO5 (M16/N64/K32, four stages), while
+// the visitor removes the intermediate O tensor and the following pointwise
+// launch. No weight repack or duplicate representation is introduced.
 template <typename ThreadblockShape, typename WarpShape, int Stages,
           int AlignmentOutput = 8>
 struct FlowOGatedResidual {
@@ -112,10 +112,10 @@ using FlowO7GatedResidual = FlowOGatedResidual<
 using FlowO8GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 128, 32>,
     cutlass::gemm::GemmShape<16, 64, 32>, 5>;
- 
- 
- 
- 
+// Higher-CTA cold-weight candidates. The original tournament only paired
+// N32 with a three-stage mainloop even though N64 gained materially from a
+// fourth stage. Flow O reads a distinct 4-MiB BF16 weight per layer, so
+// N32/N16 expose 32/64 CTAs while the deeper pipeline hides load latency.
 using FlowO9GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 4>;
@@ -143,11 +143,11 @@ using FlowO16GatedResidual = FlowOGatedResidual<
 using FlowO17GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 32, 32>, 12>;
- 
- 
- 
- 
- 
+// N16 doubles the fixed-shape Flow O grid from 32 to 64 CTAs without
+// splitting K.  Consequently every output keeps the production K traversal
+// and rounding order while exposing enough independent tiles for the A100's
+// 108 SMs.  The stage sweep is deliberately narrow: this GEMM reads a cold
+// 4-MiB weight per layer and needs a deeper-than-usual pipeline.
 using FlowO18GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 16, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 5, 4>;
@@ -160,10 +160,10 @@ using FlowO20GatedResidual = FlowOGatedResidual<
 using FlowO21GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 16, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 11, 4>;
- 
- 
- 
- 
+// Keep the winning N32 CTA grid but use two N16 warps.  This preserves one
+// complete K traversal per output while allowing the mainloop to hide weight
+// latency across two independent warp tiles without doubling grid/epilogue
+// overhead as the rejected N16 CTA did.
 using FlowO22GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 4, 4>;
@@ -173,11 +173,11 @@ using FlowO23GatedResidual = FlowOGatedResidual<
 using FlowO24GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 32, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 8, 4>;
- 
- 
- 
- 
- 
+// The fixed M10 projection is bandwidth/occupancy limited: N32 launches only
+// 32 CTAs and N16 only 64 on the 108-SM A100.  N8 is the smallest native
+// Tensor Core output tile and exposes 128 independent CTAs while preserving
+// the exact K32 traversal (unlike split-K).  Sweep only pipeline depth; the
+// one-warp CTA and aligned BF16x8 epilogue are otherwise frozen.
 using FlowO25GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 8, 32>,
     cutlass::gemm::GemmShape<16, 8, 32>, 5, 2>;
@@ -190,9 +190,9 @@ using FlowO27GatedResidual = FlowOGatedResidual<
 using FlowO28GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 8, 32>,
     cutlass::gemm::GemmShape<16, 8, 32>, 11, 2>;
- 
- 
- 
+// Keep the accepted N16 output tile and double only K.  The K16 tensor-op
+// sequence is unchanged, while the fixed K2048 mainloop has half as many
+// outer tile iterations and can move larger asynchronous copy stages.
 using FlowO29GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 16, 64>,
     cutlass::gemm::GemmShape<16, 16, 64>, 3, 4>;
@@ -208,9 +208,9 @@ using FlowO32GatedResidual = FlowOGatedResidual<
 using FlowO33GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 16, 64>,
     cutlass::gemm::GemmShape<16, 16, 64>, 7, 4>;
- 
- 
- 
+// Fill the gaps in the accepted N16/K32 cold-weight pipeline sweep.  Odd
+// stage counts were tested first; the real 18-layer working set requires a
+// direct paired check of the neighboring even depths.
 using FlowO34GatedResidual = FlowOGatedResidual<
     cutlass::gemm::GemmShape<16, 16, 32>,
     cutlass::gemm::GemmShape<16, 16, 32>, 6, 4>;
@@ -238,11 +238,11 @@ void launch(
   auto* result = reinterpret_cast<Element*>(output.data_ptr());
 
   typename EVT::Arguments callbacks{
-      {   
-          {   
-              {   
-                  {},   
-                  {},   
+      {  // AddResidual
+          {  // GatedProjection
+              {  // RoundedProjection
+                  {},  // Accumulator
+                  {},  // BF16 rounding
               },
               {gate_pointer, Element(0),
                {_0{}, _1{}, std::int64_t(kColumns)}},
@@ -285,7 +285,7 @@ void launch(
       cutlassGetStatusString(launched));
 }
 
-}   
+}  // namespace
 
 void cutlass_flow_o_bf16_gated_residual_out_cuda(
     torch::Tensor input, torch::Tensor weight, torch::Tensor gate,

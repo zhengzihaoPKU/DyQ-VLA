@@ -1,11 +1,14 @@
 [build-system]
-requires = [ "setuptools>=68", "wheel",]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyq-runtime"
 version = "0.1.0"
+description = "A100 dynamic W4Ax runtime for DyQ-VLA"
 requires-python = ">=3.10"
-dependencies = [ "torch>=2.7",]
+dependencies = ["torch>=2.7", "numpy>=1.24", "safetensors>=0.4"]
 
-[tool]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

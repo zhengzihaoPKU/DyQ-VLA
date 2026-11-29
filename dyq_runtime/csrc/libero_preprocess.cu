@@ -267,7 +267,7 @@ __global__ void libero_raw_images_pillow_exact_vertical_to_f32_chw_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void libero_images_u8_hwc_to_f32_chw_out_cuda(
     torch::Tensor input, torch::Tensor normalization_lut, torch::Tensor output) {

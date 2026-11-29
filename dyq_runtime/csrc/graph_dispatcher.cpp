@@ -22,7 +22,7 @@ std::size_t align_up(std::size_t value, std::size_t alignment) {
   return (value + alignment - 1) & ~(alignment - 1);
 }
 
-}   
+}  // namespace
 
 void RecurrentCUDAGraph::capture_begin_shared(std::uint64_t first,
                                               std::uint64_t second) {
@@ -127,7 +127,7 @@ void GraphDispatcher::launch(const PrecisionPlan& plan, cudaStream_t stream) con
   check_cuda(cudaGraphLaunch(flow.executable, stream), "cudaGraphLaunch flow");
 }
 
-}   
+}  // namespace dyq
 
 namespace dyq {
 
@@ -254,8 +254,8 @@ std::vector<int> graph_dispatcher_sequence_test_cuda(
     for (std::size_t index = 0; index < prefix_bits.size(); ++index) {
       dispatcher.launch(
           {parse_bits(prefix_bits[index]), parse_bits(flow_bits[index])}, stream);
-       
-       
+      // Copies are ordered after both graph launches and before the next pair,
+      // preserving every selection rather than observing only the last one.
       check_cuda(cudaMemcpyAsync(&host_prefix[index], prefix_output, 1,
                                  cudaMemcpyDeviceToHost, stream),
                  "cudaMemcpyAsync prefix sequence");
@@ -283,4 +283,4 @@ std::vector<int> graph_dispatcher_sequence_test_cuda(
   }
 }
 
-}   
+}  // namespace dyq

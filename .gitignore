@@ -1,0 +1,58 @@
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Build products and native binaries
+build/
+dist/
+*.egg-info/
+*.so
+*.a
+*.o
+*.obj
+*.cubin
+*.fatbin
+*.ptx
+
+# Local environments and toolchains
+.venv/
+envs/
+toolchains/
+cache/
+tmp/
+.torch_extensions/
+
+# Model and dataset artifacts
+models/
+data/
+datasets/
+*.safetensors
+!config/quantization/pi05_libero_duquant/quantvla_quant_only.transforms.safetensors
+*.ckpt
+*.pth
+*.pt
+*.w4pack
+*.h5
+*.hdf5
+
+# Large profiler and rollout artifacts
+*.trace.json
+*.nsys-rep
+*.ncu-rep
+videos/
+frames/
+episodes/
+
+# Vendored dependencies are restored separately
+third_party/
+upstream/
+references/
+*.zip
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

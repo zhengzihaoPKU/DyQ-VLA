@@ -55,10 +55,10 @@ struct PcBf16Pairs {
   std::uint32_t odd;
 };
 
- 
- 
- 
- 
+// Decode nibble lanes 0/4 and 1/5 from one packed word using Marlin's
+// two-LOP3 trick. Calling this once more on packed>>8 yields lanes 2/6 and
+// 3/7. Canonical two's-complement W4 is first mapped to q+8 by toggling each
+// nibble sign bit.
 __device__ __forceinline__ PcBf16Pairs pc_dequant_selected_bf16(
     std::uint32_t packed_q_plus_8) {
   constexpr std::uint32_t kBottomMask = 0x000f000fu;
@@ -94,17 +94,17 @@ __device__ __forceinline__ void pc_dequant_canonical_word_bf16x8(
   const std::uint32_t q_plus_8 = packed_signed ^ 0x88888888u;
   const PcBf16Pairs first = pc_dequant_selected_bf16(q_plus_8);
   const PcBf16Pairs second = pc_dequant_selected_bf16(q_plus_8 >> 8);
-   
+  // Reorder [0,4],[1,5],[2,6],[3,7] into sequential BF16 pairs.
   destination[0] = __byte_perm(first.even, first.odd, 0x5410);
   destination[1] = __byte_perm(second.even, second.odd, 0x5410);
   destination[2] = __byte_perm(first.even, first.odd, 0x7632);
   destination[3] = __byte_perm(second.even, second.odd, 0x7632);
 }
 
- 
- 
- 
- 
+// Independent fake-QDQ materializes the dequantized weight in BF16 before
+// GEMM.  Scaling the FP32 accumulator after MMA is therefore not equivalent:
+// q*s is rounded at a different point.  Only the two producer warps execute
+// this conversion, so consumers still reuse one exact BF16 B tile.
 __device__ __forceinline__ void pc_dequant_canonical_word_qdq_bf16x8(
     std::uint32_t packed_signed, float scale, std::uint32_t* destination) {
   __nv_bfloat16 values[8];
@@ -121,11 +121,11 @@ __device__ __forceinline__ void pc_dequant_canonical_word_qdq_bf16x8(
   }
 }
 
- 
- 
- 
- 
- 
+// One block computes a TileMx64 output tile. The M and N warp grid shares one
+// BF16 A tile and one unpacked W4 tile; each warp owns a 16x16 output fragment.
+// Canonical N-major/K-packed W4 is
+// expanded directly into a KxN column-major shared tile. No persistent second
+// weight layout or runtime conversion is created.
 template <int TileM, bool FragmentMajor>
 __global__ void canonical_w4a16_wmma_kernel(
     const __nv_bfloat16* input, const std::uint8_t* packed_weight,
@@ -176,7 +176,7 @@ __global__ void canonical_w4a16_wmma_kernel(
               packed_weight, packed_columns, global_column, k_base + local_k);
         }
       }
-       
+      // shared_b is column-major [K,N]: each output column owns 16 contiguous K.
       shared_b[index] = __float2bfloat16_rn(static_cast<float>(value));
     }
     __syncthreads();
@@ -209,11 +209,11 @@ __global__ void canonical_w4a16_wmma_kernel(
   }
 }
 
- 
- 
- 
- 
- 
+// Prefix-specialized correctness kernel. Two producer warps expand one
+// canonical W4 B tile into a shared BF16 tensor-core tile exactly once. Eight
+// consumer warps then reuse it across four M32 warp groups. The first revision
+// intentionally uses block barriers between K tiles; the accepted numerical
+// mapping is the prerequisite for the split-barrier double-buffered pipeline.
 template <bool kIndependentQdq>
 __global__ void canonical_w4a16_pc_m128n64k64_kernel(
     const __nv_bfloat16* __restrict__ input,
@@ -235,10 +235,10 @@ __global__ void canonical_w4a16_pc_m128n64k64_kernel(
 
   static_assert(kThreads == 320);
   __shared__ __align__(16) __nv_bfloat16 shared_a[kTileM * kTileK];
-   
+  // Column-major [K,N]: each output column owns one contiguous K row here.
   __shared__ __align__(16) __nv_bfloat16 shared_b[kTileN * kTileK];
-   
-   
+  // Each warp stores and drains one fragment before reusing its private
+  // scratch region, so four simultaneous fragments are unnecessary.
   __shared__ __align__(16) float shared_acc[
       kConsumerWarps * kFragmentElements];
 
@@ -395,7 +395,7 @@ __global__ void canonical_w4a16_pc_m128n64k64_kernel(
   }
 }
 
-}   
+}  // namespace
 
 void cutlass_w4a16_scaled_out_cuda(
     torch::Tensor input, torch::Tensor packed_weight,
