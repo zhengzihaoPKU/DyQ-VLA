@@ -1,0 +1,63 @@
+cff-version: 1.2.0
+message: If you use DyQ-VLA, please cite the paper below.
+title: DyQ-VLA
+type: software
+authors:
+- given-names: Zihao
+  family-names: Zheng
+- given-names: Hangyu
+  family-names: Cao
+- given-names: Chibang
+  family-names: Tao
+- given-names: Zhihao
+  family-names: Mao
+- given-names: Lingyue
+  family-names: Zhang
+- given-names: Maoliang
+  family-names: Li
+- given-names: Jiayu
+  family-names: Chen
+- given-names: Hailong
+  family-names: Zou
+- given-names: Xuanzhe
+  family-names: Liu
+- given-names: Donggang
+  family-names: Cao
+- given-names: Hong
+  family-names: Mei
+- given-names: Xiang
+  family-names: Chen
+repository-code: https://github.com/zhengzihaoPKU/DyQ-VLA
+url: https://zhengzihaopku.github.io/DyQ-VLA/
+preferred-citation:
+  type: generic
+  title: 'DyQ-VLA: Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness'
+  authors:
+  - given-names: Zihao
+    family-names: Zheng
+  - given-names: Hangyu
+    family-names: Cao
+  - given-names: Chibang
+    family-names: Tao
+  - given-names: Zhihao
+    family-names: Mao
+  - given-names: Lingyue
+    family-names: Zhang
+  - given-names: Maoliang
+    family-names: Li
+  - given-names: Jiayu
+    family-names: Chen
+  - given-names: Hailong
+    family-names: Zou
+  - given-names: Xuanzhe
+    family-names: Liu
+  - given-names: Donggang
+    family-names: Cao
+  - given-names: Hong
+    family-names: Mei
+  - given-names: Xiang
+    family-names: Chen
+  year: 2026
+  doi: 10.48550/arXiv.2603.07904
+  url: https://arxiv.org/abs/2603.07904
+  notes: arXiv:2603.07904 [cs.LG]
