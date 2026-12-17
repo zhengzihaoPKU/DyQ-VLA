@@ -24,6 +24,7 @@
 <p align="center">
   <a href="https://iclr.cc/Conferences/2027"><strong>ICLR&nbsp;2027</strong></a> ·
   <a href="https://arxiv.org/abs/2603.07904"><strong>Paper</strong></a> ·
+  <a href="https://zhengzihaopku.github.io/DyQ-VLA/"><strong>Project&nbsp;Page</strong></a> ·
   <a href="#quick-start"><strong>Quick&nbsp;start</strong></a> ·
   <a href="#citation"><strong>BibTeX</strong></a>
 </p>
