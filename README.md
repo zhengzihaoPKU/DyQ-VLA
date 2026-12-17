@@ -1,42 +1,133 @@
-# DyQ-VLA
+<h1 align="center">
+  <img src="docs/assets/dyq.svg" alt="DyQ-VLA" width="288">
+</h1>
 
-Dynamic quantization and compensation for PI0.5-LIBERO on NVIDIA A100.
+<p align="center">
+  <strong>Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness</strong>
+</p>
 
-Fixes quantization and evaluation reproducibility.
+<p align="center">
+  <a href="https://zhengzihaopku.github.io/">Zihao&nbsp;Zheng</a><sup>1,*</sup> &nbsp;
+  <a href="https://github.com/i6bimua">Hangyu&nbsp;Cao</a><sup>1,*</sup> &nbsp;
+  <a href="https://cybertime-cs.github.io/">Chibang&nbsp;Tao</a><sup>2</sup> &nbsp;
+  <a href="https://lusunn111.github.io/">Zhihao&nbsp;Mao</a><sup>1</sup> &nbsp;
+  Lingyue&nbsp;Zhang<sup>1</sup> &nbsp; Maoliang&nbsp;Li<sup>1</sup><br>
+  Jiayu&nbsp;Chen<sup>1</sup> &nbsp; Hailong&nbsp;Zou<sup>1</sup> &nbsp; Xuanzhe&nbsp;Liu<sup>1</sup> &nbsp;
+  Donggang&nbsp;Cao<sup>1</sup> &nbsp; Hong&nbsp;Mei<sup>1</sup> &nbsp; Xiang&nbsp;Chen<sup>1,†</sup>
+</p>
 
-## Run from a fresh checkout
+<p align="center">
+  <sup>1</sup>&nbsp;Peking&nbsp;University &nbsp; <sup>2</sup>&nbsp;Northwestern&nbsp;Polytechnical&nbsp;University<br>
+  <sub>* Equal contribution · † Corresponding author</sub>
+</p>
 
-1. Follow [FIRST_RUN.md](docs/FIRST_RUN.md) to install the pinned server and
-   simulator environments, fetch the source dependencies, and build the runtime.
-2. Follow [QUANTIZATION_REPRODUCTION.md](docs/QUANTIZATION_REPRODUCTION.md) to
-   download the public model, reconstruct the frozen DuQuant weights, and
-   collect a graph-capture observation.
-3. Use `runtime/run_dyq_vla.py` for evaluation. It starts the policy server,
-   runs the simulator client, and stops the server when the run finishes.
+<p align="center">
+  <a href="https://iclr.cc/Conferences/2027"><strong>ICLR&nbsp;2027</strong></a> ·
+  <a href="https://arxiv.org/abs/2603.07904"><strong>Paper</strong></a> ·
+  <a href="#quick-start"><strong>Quick&nbsp;start</strong></a> ·
+  <a href="#citation"><strong>BibTeX</strong></a>
+</p>
 
-No pre-existing quantized weights or private experiment directory is needed.
-The package includes frozen calibration parameters; it reconstructs the model
-weights from the public checkpoint and verifies the resulting archive hash.
+<p align="center">
+<a href="#results">
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/highlights-mobile.svg">
+  <img width="100%" src="docs/assets/highlights.svg" alt="π₀.₅ on LIBERO achieves 1.93× rollout inference speedup over BF16, 97.8% success and 19.8% fewer steps than QuantVLA W4A8. On a physical robot, end-to-end speedup is 1.59× over BF16.">
+</picture>
+</a>
+</p>
 
-## Public modes and numerical scope
+**DyQ-VLA** speeds up each π₀.₅ forward pass and reduces the number of steps needed to finish a task.
 
-| Mode | Selection | Action compensation |
-|---|---|---|
-| `dynamic` | Original controller selects `low` or `high` for each query | Original production compensation |
-| `low` | Fixed selective low-precision plan | Disabled |
-| `high` | Fixed higher-precision plan | Disabled |
+![An action error changes the next observation. The joint distribution separates into translation errors with a stable center and rotation errors whose center shifts over time.](docs/assets/action-error-correlation.png)
 
-The `low` plan uses A4 for Prefix Gate/Up projections in layers 12–17; other
-packed Prefix modules use A8. The `high` plan uses A8 for all packed Prefix
-modules. Both plans use A4 in the packed Flow MLPs. Flow layers
-0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15 and 16 retain the original BF16 bypass.
-Vision and attention retain BF16. The two plans share one DuQuant W4 archive.
+Quantization widens the spread of **translation errors** around a relatively stable center. **Rotation errors** stay more concentrated, but their center drifts as the robot moves.
 
-The frozen weight recipe uses block size 32 and power-of-two scales. The archive,
-transforms and original controller profile form one validated configuration.
-Changing a display name never changes these settings. Traces retain separate
-numeric Prefix and Flow bitwidth fields for reproducibility.
+## How DyQ-VLA works
 
-## Validation
+DyQ-VLA uses [execution feedback](dyq_method/controller.py) to select activation precision for each query. It tracks [rotation residuals](dyq_method/rotation_debt.py) across steps and compensates for accumulated drift. Both precision plans share the same 4-bit weights.
 
-See [TESTING.md](docs/TESTING.md) for validation results and commands.
+![DyQ-VLA combines dynamic activation quantization with residual-based rotation compensation.](docs/assets/framework.png)
+
+## Results
+
+**LIBERO** · Success rates cover all four suites. Steps are averaged over successful episodes. Speedup compares total inference time per rollout with BF16 on an NVIDIA A100.
+
+| Model | Success · BF16 | Success · DyQ-VLA | Steps · QuantVLA → DyQ-VLA | Speedup |
+| :--- | ---: | ---: | ---: | ---: |
+| π₀.₅ | 97.0% | **97.8%** | 186.4 → **149.5** | **1.93×** |
+| GR00T-N1.5 | 86.1% | **88.5%** | 267.2 → **219.8** | **1.88×** |
+
+**Agilex Piper-X** · Across six tasks, DyQ-VLA achieved a **1.59× end-to-end speedup** over BF16 with π₀.₅. The robot succeeded in 44 of 60 trials with DyQ-VLA and 45 with BF16.
+
+![The Piper-X places fruit on plates, stacks cups, inserts a banana into a cup and closes a case after placing an orange inside.](docs/assets/real-world.png)
+
+## Quick start
+
+The release targets **π₀.₅ on LIBERO**. We tested it on Linux with one NVIDIA A100 40 GB and CUDA 12.6.
+
+1. [Set up the server and simulator](docs/FIRST_RUN.md), build the CUDA extension and download the public checkpoint and tokenizer.
+2. [Convert the checkpoint and rebuild the W4 archive](docs/QUANTIZATION_REPRODUCTION.md) using the included calibration. Verify the archive hash, then [capture one BF16 observation](docs/QUANTIZATION_REPRODUCTION.md#generate-a-graph-capture-observation) for CUDA graph initialization. Stop the BF16 server once the HDF5 file is ready.
+3. Run the single episode below or [evaluate all ten LIBERO-10 tasks at initial state 0](docs/TESTING.md#public-closed-loop-evaluation).
+
+<details>
+<summary><strong>Run one LIBERO-10 episode</strong></summary>
+
+This is the final command in the quantization guide. Run it only once, from the repository root in the policy-server terminal with the setup variables still defined.
+
+```bash
+"$SERVER_PY" runtime/run_dyq_vla.py \
+  --client-python "$CLIENT_PY" \
+  --checkpoint "$DYQ_ARTIFACTS/pi05_libero_pytorch" \
+  --archive "$DYQ_ARTIFACTS/duquant_w4" \
+  --capture-reference "$DYQ_ARTIFACTS/capture/data/references/torch_fp/libero_spatial/task_00/init_00_policyseed_0.h5" \
+  --mode dynamic --suite libero_10 \
+  --task-ids 0 --init-indices 0 \
+  --output-root "$DYQ_ARTIFACTS/dyq_smoke"
+```
+
+Add `--dry-run` to inspect the commands without loading weights. Use a new output directory for each run. The launcher records `run_manifest.json` and `server.log` there.
+
+</details>
+
+<a name="public-modes-and-numerical-scope"></a>
+
+<details>
+<summary><strong>Compare dynamic and fixed precision</strong></summary>
+
+Both precision plans share a single DuQuant W4 weight archive. The `--mode` flag controls activation precision and compensation.
+
+| Mode | Activation plan | Rotation compensation |
+| :--- | :--- | :--- |
+| `dynamic` | The controller selects `low` or `high` per query | Enabled |
+| `low` | **P4F4** · A4 for Prefix Gate/Up in layers 12–17, A8 for other packed Prefix modules | Disabled |
+| `high` | **P8F4** · A8 for all packed Prefix modules | Disabled |
+
+Both plans use W4A4 for the Flow MLPs in layers 2, 5, 8, 11, 14 and 17. The remaining Flow MLPs, vision and attention stay in BF16. Episode traces record Prefix and Flow bit widths separately.
+
+The W4 recipe uses blocks of 32 and power-of-two scales. Use the [calibration files](config/quantization/pi05_libero_duquant/), [quantization scope](dyq_method/configs/libero_quantization_scope.json) and [controller profile](dyq_method/configs/libero_controller_profile.json) together to reproduce the released configuration.
+
+</details>
+
+<details>
+<summary><strong>Check the included LIBERO-10 results</strong></summary>
+
+The [paired evaluation](results/formal_libero10_500/formal_paired_analysis.json) covers 10 tasks with 50 initial states each. DyQ-VLA succeeded in 482/500 episodes and the OpenPI JAX reference in 464/500. These counts cover LIBERO-10 alone. The table above reports averages over four suites. See the [validation notes](docs/TESTING.md) for the full protocol.
+
+</details>
+
+## Citation
+
+[Export BibTeX from arXiv](https://arxiv.org/bibtex/2603.07904v4)
+
+```bibtex
+@misc{zheng2026dyqvladynamicquantizationcompensation,
+      title={DyQ-VLA: Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness},
+      author={Zihao Zheng and Hangyu Cao and Chibang Tao and Zhihao Mao and Lingyue Zhang and Maoliang Li and Jiayu Chen and Hailong Zou and Xuanzhe Liu and Donggang Cao and Hong Mei and Xiang Chen},
+      year={2026},
+      eprint={2603.07904},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2603.07904},
+}
+```
