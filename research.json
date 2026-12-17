@@ -1,0 +1,198 @@
+{
+  "paper": {
+    "title": "DyQ-VLA: Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness",
+    "authors": [
+      "Zihao Zheng",
+      "Hangyu Cao",
+      "Chibang Tao",
+      "Zhihao Mao",
+      "Lingyue Zhang",
+      "Maoliang Li",
+      "Jiayu Chen",
+      "Hailong Zou",
+      "Xuanzhe Liu",
+      "Donggang Cao",
+      "Hong Mei",
+      "Xiang Chen"
+    ],
+    "year": 2026,
+    "arxiv_id": "2603.07904",
+    "version": "v4",
+    "abstract_url": "https://arxiv.org/abs/2603.07904",
+    "doi": "https://doi.org/10.48550/arXiv.2603.07904",
+    "pdf_url": "https://arxiv.org/pdf/2603.07904v4",
+    "bibtex_url": "https://zhengzihaopku.github.io/DyQ-VLA/assets/dyq-vla.bib"
+  },
+  "project_url": "https://zhengzihaopku.github.io/DyQ-VLA/",
+  "code_url": "https://github.com/zhengzihaoPKU/DyQ-VLA",
+  "citation_file": "https://github.com/zhengzihaoPKU/DyQ-VLA/blob/master/CITATION.cff",
+  "research_questions": [
+    {
+      "question": "Why can lower inference latency fail to produce a proportional speedup in robotic manipulation?",
+      "finding": "A closed-loop policy may take more corrective actions. For pi0.5 on LIBERO, QuantVLA W4A8 sped up each inference step by 1.32x over BF16 but increased the mean execution step count from 159.7 to 186.4. Its rollout inference speedup was 1.13x.",
+      "sources": [
+        {
+          "location": "Tables 1 and 2",
+          "pdf_page": 8,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=8"
+        }
+      ]
+    },
+    {
+      "question": "How does quantization affect translation and rotation errors in vision-language-action models?",
+      "finding": "Translation errors become more dispersed under quantization. Rotation errors remain more concentrated but their distribution center drifts over the trajectory, including in full precision.",
+      "sources": [
+        {
+          "location": "Figure 2",
+          "pdf_page": 3,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=3"
+        },
+        {
+          "location": "Figure 3",
+          "pdf_page": 5,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=5"
+        },
+        {
+          "location": "Figure 8",
+          "pdf_page": 17,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=17"
+        }
+      ]
+    },
+    {
+      "question": "How does DyQ-VLA adapt precision and compensate for action errors?",
+      "finding": "Execution feedback controls activation precision. Signed quantization residuals accumulate across policy queries to guide rotation corrections.",
+      "sources": [
+        {
+          "location": "Figure 4",
+          "pdf_page": 6,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=6"
+        },
+        {
+          "location": "Figure 12",
+          "pdf_page": 22,
+          "url": "https://arxiv.org/pdf/2603.07904v4#page=22"
+        }
+      ]
+    }
+  ],
+  "libero": {
+    "platform": "NVIDIA A100",
+    "scope": "Four LIBERO suites. Mean execution steps and rotation errors are measured on successful episodes.",
+    "metrics": {
+      "success_percent": "Mean success rate across suites.",
+      "step_speedup_vs_bf16": "Per-step policy inference speedup over BF16.",
+      "rollout_speedup_vs_bf16": "Speedup in cumulative model inference time per rollout over BF16. This metric excludes physical robot motion."
+    },
+    "results": [
+      {
+        "model": "pi0.5",
+        "method": "BF16",
+        "success_percent": 97.0,
+        "mean_execution_steps": 159.7,
+        "step_speedup_vs_bf16": 1.0,
+        "rollout_speedup_vs_bf16": 1.0
+      },
+      {
+        "model": "pi0.5",
+        "method": "QuantVLA W4A8",
+        "success_percent": 97.7,
+        "mean_execution_steps": 186.4,
+        "step_speedup_vs_bf16": 1.32,
+        "rollout_speedup_vs_bf16": 1.13
+      },
+      {
+        "model": "pi0.5",
+        "method": "DyQ-VLA",
+        "success_percent": 97.8,
+        "mean_execution_steps": 149.5,
+        "step_speedup_vs_bf16": 1.81,
+        "rollout_speedup_vs_bf16": 1.93
+      },
+      {
+        "model": "GR00T-N1.5",
+        "method": "BF16",
+        "success_percent": 86.1,
+        "mean_execution_steps": 237.2,
+        "step_speedup_vs_bf16": 1.0,
+        "rollout_speedup_vs_bf16": 1.0
+      },
+      {
+        "model": "GR00T-N1.5",
+        "method": "QuantVLA W4A8",
+        "success_percent": 87.7,
+        "mean_execution_steps": 267.2,
+        "step_speedup_vs_bf16": 1.23,
+        "rollout_speedup_vs_bf16": 1.09
+      },
+      {
+        "model": "GR00T-N1.5",
+        "method": "DyQ-VLA",
+        "success_percent": 88.5,
+        "mean_execution_steps": 219.8,
+        "step_speedup_vs_bf16": 1.74,
+        "rollout_speedup_vs_bf16": 1.88
+      }
+    ],
+    "sources": [
+      {
+        "location": "Tables 1 and 2",
+        "pdf_page": 8,
+        "url": "https://arxiv.org/pdf/2603.07904v4#page=8"
+      }
+    ]
+  },
+  "rotation_compensation_ablation": {
+    "benchmark": "LIBERO",
+    "model": "pi0.5",
+    "precision": "W4 with dynamic activations",
+    "without_compensation": {
+      "mean_rotation_error_deg": 14.47,
+      "mean_execution_steps": 155.1,
+      "success_percent": 97.2
+    },
+    "with_compensation": {
+      "mean_rotation_error_deg": 13.23,
+      "mean_execution_steps": 149.5,
+      "success_percent": 97.8
+    },
+    "sources": [
+      {
+        "location": "Table 5",
+        "pdf_page": 10,
+        "url": "https://arxiv.org/pdf/2603.07904v4#page=10"
+      }
+    ]
+  },
+  "real_world": {
+    "robot": "Agilex Piper-X",
+    "model": "pi0.5",
+    "tasks": 6,
+    "trials_per_method": 60,
+    "dyq_vla_successes": 44,
+    "bf16_successes": 45,
+    "end_to_end_task_speedup_vs_bf16": 1.59,
+    "sources": [
+      {
+        "location": "Table 3",
+        "pdf_page": 9,
+        "url": "https://arxiv.org/pdf/2603.07904v4#page=9"
+      },
+      {
+        "location": "Table 6",
+        "pdf_page": 24,
+        "url": "https://arxiv.org/pdf/2603.07904v4#page=24"
+      }
+    ]
+  },
+  "implementation": {
+    "model": "OpenPI pi0.5",
+    "benchmark": "LIBERO",
+    "weights": "Shared DuQuant 4-bit weights for the packed MLP modules.",
+    "activation_plans": [
+      "P4F4",
+      "P8F4"
+    ],
+    "configuration": "https://github.com/zhengzihaoPKU/DyQ-VLA/blob/master/dyq_method/configs/libero_quantization_scope.json"
+  }
+}
