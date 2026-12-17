@@ -38,50 +38,52 @@
 </a>
 </p>
 
-**DyQ-VLA** accelerates vision-language-action (VLA) models for closed-loop robot manipulation. It adjusts activation precision as the robot moves and compensates for rotation drift. Across the four LIBERO suites, π₀.₅ achieves **97.8% success** and a **1.93× rollout inference speedup** over BF16.
+**DyQ-VLA** speeds up each π₀.₅ forward pass and reduces the number of steps needed to finish a task.
 
-## How does quantization change closed-loop errors?
+For vision-language-action (VLA) models in closed-loop robot manipulation, **inference efficiency** depends on both per-step latency and the number of execution steps. DyQ-VLA studies how quantization changes action errors and how those errors affect task completion.
 
 ![An action error changes the next observation. The joint distribution separates into translation errors with a stable center and rotation errors whose center shifts over time.](docs/assets/action-error-correlation.png)
 
-Each predicted action changes the next observation. [Figure 2](https://arxiv.org/pdf/2603.07904v4#page=3) tracks translation and rotation errors over a rollout. [Figure 3](https://arxiv.org/pdf/2603.07904v4#page=5) isolates the effect of quantization.
+Quantization widens the spread of **translation errors** around a relatively stable center. **Rotation errors** stay more concentrated, but their center drifts as the robot moves.
 
-- **Translation** · Quantization increases the variance of position errors around a relatively stable center.
-- **Rotation** · The distribution stays more concentrated, but its center drifts over successive actions. This drift also occurs in full precision.
+Each action changes the next observation. [Figure 2](https://arxiv.org/pdf/2603.07904v4#page=3) shows that rotation drift also occurs in full precision. [Figure 3](https://arxiv.org/pdf/2603.07904v4#page=5) isolates how quantization increases the variance of translation errors.
 
-## Dynamic quantization and rotation compensation
+## How DyQ-VLA works
 
-The [precision controller](dyq_method/controller.py) uses translation deficit and angular acceleration to choose activation precision for each policy query. The [rotation compensator](dyq_method/rotation_debt.py) accumulates signed quantization residuals across queries and uses them to correct drift. Both precision plans share one set of 4-bit weights. [Method, Figure 4](https://arxiv.org/pdf/2603.07904v4#page=6)
+DyQ-VLA uses [execution feedback](dyq_method/controller.py) to select activation precision for each query. It tracks [rotation residuals](dyq_method/rotation_debt.py) across steps and compensates for accumulated drift. Both precision plans share the same 4-bit weights.
 
 ![DyQ-VLA combines dynamic activation quantization with residual-based rotation compensation.](docs/assets/framework.png)
 
+The [dynamic precision controller](dyq_method/controller.py) uses translation deficit and angular acceleration. The [rotation compensator](dyq_method/rotation_debt.py) tracks signed quantization residuals. [Figure 4](https://arxiv.org/pdf/2603.07904v4#page=6) shows how the two work together.
+
 ## Results
 
-**[LIBERO, Tables 1–2](https://arxiv.org/pdf/2603.07904v4#page=8)** · Success rates cover all four suites. Steps are averaged over successful episodes. Speedup compares total inference time per rollout with BF16 on an NVIDIA A100.
+**LIBERO** · Success rates cover all four suites. Steps are averaged over successful episodes. Speedup compares total inference time per rollout with BF16 on an NVIDIA A100.
 
 | Model | Success · BF16 | Success · DyQ-VLA | Steps · QuantVLA → DyQ-VLA | Speedup |
 | :--- | ---: | ---: | ---: | ---: |
 | π₀.₅ | 97.0% | **97.8%** | 186.4 → **149.5** | **1.93×** |
 | GR00T-N1.5 | 86.1% | **88.5%** | 267.2 → **219.8** | **1.88×** |
 
-Compared with QuantVLA W4A8, DyQ-VLA reduced the mean steps to success by **19.8%** for π₀.₅ and **17.7%** for GR00T-N1.5. On RoboTwin 2.0, π₀.₅ took **18.9%** fewer steps.
+Compared with QuantVLA W4A8, DyQ-VLA reduced the mean steps to success by **19.8%** for π₀.₅ and **17.7%** for GR00T-N1.5. On RoboTwin 2.0, π₀.₅ took **18.9%** fewer steps. [Tables 1–2](https://arxiv.org/pdf/2603.07904v4#page=8)
 
-**[Agilex Piper-X, Table 3](https://arxiv.org/pdf/2603.07904v4#page=9)** · Across six tasks, DyQ-VLA achieved a **1.59× end-to-end speedup** over BF16 with π₀.₅. The robot succeeded in 44 of 60 trials with DyQ-VLA and 45 with BF16.
+**Agilex Piper-X** · Across six tasks, DyQ-VLA achieved a **1.59× end-to-end speedup** over BF16 with π₀.₅. The robot succeeded in 44 of 60 trials with DyQ-VLA and 45 with BF16.
 
 ![The Piper-X places fruit on plates, stacks cups, inserts a banana into a cup and closes a case after placing an orange inside.](docs/assets/real-world.png)
 
-<details>
-<summary><strong>Why can faster VLA inference still require more robot actions?</strong></summary>
+### Inference latency, execution steps and task efficiency
 
-A faster policy query can still lead to extra corrective actions. On π₀.₅ in LIBERO, QuantVLA W4A8 achieved a 1.32× per-step speedup over BF16, but the mean number of steps increased from 159.7 to 186.4. The resulting rollout inference speedup was 1.13×. DyQ-VLA took 149.5 steps and achieved 1.81× per step and 1.93× per rollout. [Tables 1–2](https://arxiv.org/pdf/2603.07904v4#page=8)
+**Why can faster VLA inference still lead to longer trajectories?** A small action error can require extra corrective movements. On LIBERO with π₀.₅, QuantVLA W4A8 sped up each step by 1.32× over BF16, yet mean steps rose from 159.7 to 186.4. Its rollout inference speedup was 1.13×. DyQ-VLA took 149.5 steps and achieved 1.81× per step and 1.93× per rollout. [Tables 1–2](https://arxiv.org/pdf/2603.07904v4#page=8)
+
+**Which timing metric includes robot motion?** Rollout inference time sums model inference across a task. The 1.59× end-to-end speedup measured on the physical robot includes execution time. [Table 3](https://arxiv.org/pdf/2603.07904v4#page=9)
 
 **What does rotation compensation add?** With dynamic activation precision on π₀.₅, enabling compensation reduced mean rotation error from 14.47° to 13.23° and mean steps from 155.1 to 149.5. LIBERO success rose from 97.2% to 97.8%. [Ablation, Table 5](https://arxiv.org/pdf/2603.07904v4#page=10)
 
-</details>
-
 ## Quick start
 
-The public runtime supports **π₀.₅ (pi0.5) on LIBERO**. It uses the [OpenPI checkpoint](docs/QUANTIZATION_REPRODUCTION.md#environment-and-public-checkpoint), frozen DuQuant post-training quantization (PTQ) parameters and CUDA Graphs. We tested it on Linux with one NVIDIA A100 40 GB and CUDA 12.6.
+The release targets **π₀.₅ on LIBERO**. We tested it on Linux with one NVIDIA A100 40 GB and CUDA 12.6.
+
+The π₀.₅ (pi0.5) implementation uses an [OpenPI checkpoint](docs/QUANTIZATION_REPRODUCTION.md#environment-and-public-checkpoint), frozen DuQuant post-training quantization (PTQ) parameters and CUDA Graphs for mixed-precision inference.
 
 1. [Set up the server and simulator](docs/FIRST_RUN.md), build the CUDA extension and download the public checkpoint and tokenizer.
 2. [Convert the checkpoint and rebuild the W4 archive](docs/QUANTIZATION_REPRODUCTION.md) using the included calibration. Verify the archive hash, then [capture one BF16 observation](docs/QUANTIZATION_REPRODUCTION.md#generate-a-graph-capture-observation) for CUDA graph initialization. Stop the BF16 server once the HDF5 file is ready.
@@ -112,7 +114,7 @@ Add `--dry-run` to inspect the commands without loading weights. Use a new outpu
 <details>
 <summary><strong>Compare dynamic and fixed precision</strong></summary>
 
-The released π₀.₅ runtime uses two mixed-precision plans. Both share a single DuQuant W4 weight archive. The `--mode` flag controls activation precision and compensation.
+Both precision plans share a single DuQuant W4 weight archive. The `--mode` flag controls activation precision and compensation.
 
 | Mode | Activation plan | Rotation compensation |
 | :--- | :--- | :--- |
@@ -137,7 +139,9 @@ The [paired evaluation](results/formal_libero10_500/formal_paired_analysis.json)
 
 Zihao Zheng, Hangyu Cao, Chibang Tao, et al. (2026). [DyQ-VLA: Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness](https://arxiv.org/abs/2603.07904). arXiv:2603.07904.
 
-[DOI](https://doi.org/10.48550/arXiv.2603.07904) · [Export BibTeX](https://arxiv.org/bibtex/2603.07904v4) · [CITATION.cff](CITATION.cff)
+[Paper DOI](https://doi.org/10.48550/arXiv.2603.07904) · [CITATION.cff](CITATION.cff) · [Results and sources (JSON)](https://zhengzihaopku.github.io/DyQ-VLA/research.json)
+
+[Export BibTeX from arXiv](https://arxiv.org/bibtex/2603.07904v4)
 
 ```bibtex
 @misc{zheng2026dyqvladynamicquantizationcompensation,
