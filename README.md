@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness</strong>
+  <strong>DyQ-VLA: Dynamic Quantization and Compensation for VLA models with Runtime Error Awareness</strong>
 </p>
 
 <p align="center">
